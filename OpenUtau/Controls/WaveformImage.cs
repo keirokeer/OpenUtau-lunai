@@ -74,7 +74,7 @@ namespace OpenUtau.App.Controls {
 
         void RequestRedraw() {
             Avalonia.Threading.Dispatcher.UIThread.Post(
-                InvalidateVisual,
+                () => CoalescedInvalidate.Request(this),
                 Avalonia.Threading.DispatcherPriority.Render);
         }
 
@@ -179,15 +179,7 @@ namespace OpenUtau.App.Controls {
                             int endSample = Math.Clamp((int)((endMs - leftMs) * 44100 / 1000) * 2, 0, sampleCount);
 
                             if (endSample > startSample) {
-                                float rawMin = float.MaxValue;
-                                float rawMax = float.MinValue;
-                                for (int s = startSample; s < endSample; s++) {
-                                    float val = sampleData[s];
-                                    if (val < rawMin) rawMin = val;
-                                    if (val > rawMax) rawMax = val;
-                                }
-                                if (rawMin == float.MaxValue) rawMin = 0;
-                                if (rawMax == float.MinValue) rawMax = 0;
+                                MinMaxRange(sampleData, startSample, endSample, out float rawMin, out float rawMax);
                                 rawMin = Math.Clamp(rawMin * amplitudeGain * snapEase, -1f, 1f);
                                 rawMax = Math.Clamp(rawMax * amplitudeGain * snapEase, -1f, 1f);
                                 float min = 0.5f + rawMin * 0.5f * VerticalFill;
@@ -403,6 +395,62 @@ namespace OpenUtau.App.Controls {
         private static int GetWaveformPeakColor() {
             var color = GetWaveformPeakColorStruct();
             return unchecked((int)(((uint)color.A << 24) | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B));
+        }
+
+        /// <summary>
+        /// Min/max over a sample window. Uses SIMD when dense; when a pixel covers a
+        /// huge window (zoomed out), strides so scroll/zoom stays responsive.
+        /// </summary>
+        internal static void MinMaxRange(float[] data, int start, int end, out float min, out float max) {
+            min = float.MaxValue;
+            max = float.MinValue;
+            if (end <= start || data == null || data.Length == 0) {
+                min = 0;
+                max = 0;
+                return;
+            }
+            start = Math.Clamp(start, 0, data.Length);
+            end = Math.Clamp(end, 0, data.Length);
+            int count = end - start;
+            if (count <= 0) {
+                min = 0;
+                max = 0;
+                return;
+            }
+
+            // Zoomed far out: each pixel may cover tens of thousands of samples.
+            // A bounded sample budget keeps the shape while cutting O(n) cost.
+            int step = count > 4096 ? Math.Max(1, count / 2048) : 1;
+            if (step > 1) {
+                for (int s = start; s < end; s += step) {
+                    float v = data[s];
+                    if (v < min) min = v;
+                    if (v > max) max = v;
+                }
+            } else {
+                int i = start;
+                int vecSize = System.Numerics.Vector<float>.Count;
+                if (System.Numerics.Vector.IsHardwareAccelerated && count >= vecSize * 2) {
+                    var vMin = new System.Numerics.Vector<float>(float.MaxValue);
+                    var vMax = new System.Numerics.Vector<float>(float.MinValue);
+                    for (; i <= end - vecSize; i += vecSize) {
+                        var v = new System.Numerics.Vector<float>(data, i);
+                        vMin = System.Numerics.Vector.Min(vMin, v);
+                        vMax = System.Numerics.Vector.Max(vMax, v);
+                    }
+                    for (int lane = 0; lane < vecSize; lane++) {
+                        if (vMin[lane] < min) min = vMin[lane];
+                        if (vMax[lane] > max) max = vMax[lane];
+                    }
+                }
+                for (; i < end; i++) {
+                    float v = data[i];
+                    if (v < min) min = v;
+                    if (v > max) max = v;
+                }
+            }
+            if (min == float.MaxValue) min = 0;
+            if (max == float.MinValue) max = 0;
         }
 
         private void DrawPeak(int[] data, int width, int x, int y1, int y2) {

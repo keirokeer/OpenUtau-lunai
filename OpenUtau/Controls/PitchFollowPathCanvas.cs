@@ -102,17 +102,17 @@ namespace OpenUtau.App.Controls {
         protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) {
             base.OnAttachedToVisualTree(e);
             previewSubscription = MessageBus.Current.Listen<PitchFollowPathPreviewChangedEvent>()
-                .Subscribe(_ => InvalidateVisual());
+                .Subscribe(_ => CoalescedInvalidate.Request(this));
             playPosSubscription = MessageBus.Current.Listen<SetPlayPosTickNotification>()
                 .Subscribe(_ => {
                     if (ShowPath) {
-                        InvalidateVisual();
+                        CoalescedInvalidate.Request(this);
                     }
                 });
             MessageBus.Current.Listen<PlaybackPitchFollowSettingsChangedEvent>()
                 .Subscribe(_ => {
                     if (ShowPath) {
-                        InvalidateVisual();
+                        CoalescedInvalidate.Request(this);
                     }
                 });
         }
@@ -127,8 +127,15 @@ namespace OpenUtau.App.Controls {
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change) {
             base.OnPropertyChanged(change);
-            if (change.Property == ShowPathProperty && ShowPath) {
-                InvalidateVisual();
+            if (change.Property == ShowPathProperty ||
+                change.Property == TickOffsetProperty ||
+                change.Property == TrackOffsetProperty ||
+                change.Property == TickWidthProperty ||
+                change.Property == TrackHeightProperty ||
+                change.Property == BoundsProperty) {
+                if (ShowPath || change.Property == ShowPathProperty) {
+                    CoalescedInvalidate.Request(this);
+                }
             }
         }
 

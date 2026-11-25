@@ -140,6 +140,9 @@ namespace OpenUtau.App.Controls {
         private readonly PartsCanvas partsCanvas;
         private readonly Pen notePen = new Pen(Brushes.White, 3);
         private readonly Pen fadePen = new Pen(Brushes.White);
+        private static readonly IBrush PianoRollViewportFill =
+            new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
+        private static readonly IPen PianoRollViewportPen = new Pen(Brushes.White, 2);
         private List<IDisposable> unbinds = new List<IDisposable>();
         private WriteableBitmap? bitmap;
         private int[] bitmapData;
@@ -322,9 +325,8 @@ namespace OpenUtau.App.Controls {
                     (pianoRollViewTickOffset + pianoRollViewViewportTicks) * tickWidth);
                 if (vpRight > vpLeft + 1) {
                     var vpRect = new Rect(outerRect.X + vpLeft, outerRect.Y, vpRight - vpLeft, outerRect.Height);
-                    var vpFill = new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
-                    var vpPen = new Pen(Brushes.White, 2);
-                    context.DrawRectangle(vpFill, vpPen, new RoundedRect(vpRect, new CornerRadius(3)));
+                    context.DrawRectangle(PianoRollViewportFill, PianoRollViewportPen,
+                        new RoundedRect(vpRect, new CornerRadius(3)));
                 }
             }
 
@@ -341,16 +343,27 @@ namespace OpenUtau.App.Controls {
                 return;
             }
             if (part is UVoicePart voicePart && voicePart.notes.Count > 0) {
-                // Notes
-                int maxTone = voicePart.notes.Max(note => note.tone);
-                int minTone = voicePart.notes.Min(note => note.tone);
+                // Notes — single pass for tone range; skip lines outside the track viewport.
+                int maxTone = int.MinValue;
+                int minTone = int.MaxValue;
+                foreach (var note in voicePart.notes) {
+                    if (note.tone > maxTone) maxTone = note.tone;
+                    if (note.tone < minTone) minTone = note.tone;
+                }
                 if (maxTone - minTone < 52) {
                     int additional = (52 - (maxTone - minTone)) / 2;
                     minTone -= additional;
                     maxTone += additional;
                 }
+                double leftTickLocal = TickOffset - part.position - 240;
+                double rightTickLocal = TickOffset
+                    + ViewWidth / Math.Max(TickWidth, 0.0001)
+                    - part.position + 240;
                 using var pushedState = context.PushTransform(Matrix.CreateScale(1, trackHeight / (maxTone - minTone)));
                 foreach (var note in voicePart.notes) {
+                    if (note.End < leftTickLocal || note.position > rightTickLocal) {
+                        continue;
+                    }
                     var start = new Point((int)(note.position * tickWidth), maxTone - note.tone);
                     var end = new Point((int)(note.End * tickWidth), maxTone - note.tone);
                     context.DrawLine(notePen, start, end);

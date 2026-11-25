@@ -78,25 +78,25 @@ namespace OpenUtau.App.Controls {
             ClipToBounds = true;
             pointGeometry = new EllipseGeometry(new Rect(-2.5, -2.5, 5, 5));
             MessageBus.Current.Listen<NotesRefreshEvent>()
-                .Subscribe(_ => InvalidateVisual());
+                .Subscribe(_ => CoalescedInvalidate.Request(this));
             MessageBus.Current.Listen<NotesSelectionEvent>()
                 .Subscribe(e => {
                     selectedNotes.Clear();
                     selectedNotes.UnionWith(e.selectedNotes);
                     selectedNotes.UnionWith(e.tempSelectedNotes);
-                    InvalidateVisual();
+                    CoalescedInvalidate.Request(this);
                 });
             MessageBus.Current.Listen<PhonemeMouseoverEvent>()
                 .Subscribe(e => {
                     if (mouseoverPhoneme != e.mouseoverPhoneme) {
                         mouseoverPhoneme = e.mouseoverPhoneme;
-                        InvalidateVisual();
+                        CoalescedInvalidate.Request(this);
                     }
                 });
             MessageBus.Current.Listen<ThemeChangedEvent>()
                 .Subscribe(_ => {
                     embeddedBackgroundBrush = null;
-                    InvalidateVisual();
+                    CoalescedInvalidate.Request(this);
                 });
         }
 
@@ -125,7 +125,15 @@ namespace OpenUtau.App.Controls {
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change) {
             base.OnPropertyChanged(change);
-            InvalidateVisual();
+            if (change.Property == PartProperty ||
+                change.Property == TickWidthProperty ||
+                change.Property == TickOffsetProperty ||
+                change.Property == ShowPhonemeProperty ||
+                change.Property == BoundsProperty ||
+                change.Property == DataContextProperty ||
+                change.Property == BackgroundProperty) {
+                CoalescedInvalidate.Request(this);
+            }
         }
 
         public override void Render(DrawingContext context) {

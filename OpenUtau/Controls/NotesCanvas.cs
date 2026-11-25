@@ -285,22 +285,22 @@ namespace OpenUtau.App.Controls {
             hoverTimer.Tick += (_, _) => UpdateHoverGlow();
 
             MessageBus.Current.Listen<NotesRefreshEvent>()
-                .Subscribe(_ => InvalidateVisual());
+                .Subscribe(_ => CoalescedInvalidate.Request(this));
             // Phrase rebuilds land after the refresh events, so also repaint when
             // fresh render projections are delivered (the final pitch polyline
             // follows phrase grouping).
-            OpenUtau.Core.Render.RenderView.Inst.Observe(_ => InvalidateVisual());
+            OpenUtau.Core.Render.RenderView.Inst.Observe(_ => CoalescedInvalidate.Request(this));
             MessageBus.Current.Listen<NotesSelectionEvent>()
                 .Subscribe(e => {
                     selectedNotes.Clear();
                     selectedNotes.UnionWith(e.selectedNotes);
                     selectedNotes.UnionWith(e.tempSelectedNotes);
-                    InvalidateVisual();
+                    CoalescedInvalidate.Request(this);
                 });
             MessageBus.Current.Listen<PartRefreshEvent>()
                 .Subscribe(_ => RefreshGhostNotes());
             MessageBus.Current.Listen<ThemeChangedEvent>()
-                .Subscribe(_ => InvalidateVisual());
+                .Subscribe(_ => CoalescedInvalidate.Request(this));
             this.WhenAnyValue(x => x.Part)
                 .Subscribe(_ => {
                     RefreshGhostNotes();
@@ -322,6 +322,7 @@ namespace OpenUtau.App.Controls {
                     other.position < Part.End &&
                     Part.position < other.End)
                 .ToList();
+            CoalescedInvalidate.Request(this);
         }
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change) {
@@ -338,10 +339,23 @@ namespace OpenUtau.App.Controls {
                 change.Property == ShowPlaybackNoteBounceProperty) {
                 playbackSeekPending = true;
                 UpdatePlaybackHighlight(false);
-                InvalidateVisual();
+                CoalescedInvalidate.Request(this);
                 return;
             }
-            InvalidateVisual();
+            if (change.Property == PartProperty ||
+                change.Property == TickWidthProperty ||
+                change.Property == TickOffsetProperty ||
+                change.Property == TrackHeightProperty ||
+                change.Property == TrackOffsetProperty ||
+                change.Property == ShowPitchProperty ||
+                change.Property == ShowFinalPitchProperty ||
+                change.Property == ShowVibratoProperty ||
+                change.Property == ShowPhonemizerTagsProperty ||
+                change.Property == PitchFocusDimProperty ||
+                change.Property == BoundsProperty ||
+                change.Property == DataContextProperty) {
+                CoalescedInvalidate.Request(this);
+            }
         }
 
         protected override void OnPointerMoved(PointerEventArgs e) {

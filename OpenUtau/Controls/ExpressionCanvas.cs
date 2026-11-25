@@ -84,27 +84,27 @@ namespace OpenUtau.App.Controls {
             pointGeometry = new EllipseGeometry(new Rect(-2.5, -2.5, 5, 5));
             circleGeometry = new EllipseGeometry(new Rect(-4.5, -4.5, 9, 9));
             MessageBus.Current.Listen<NotesRefreshEvent>()
-                .Subscribe(_ => InvalidateVisual());
+                .Subscribe(_ => CoalescedInvalidate.Request(this));
             MessageBus.Current.Listen<NotesSelectionEvent>()
                 .Subscribe(e => {
                     selectedNotes.Clear();
                     selectedNotes.UnionWith(e.selectedNotes);
                     selectedNotes.UnionWith(e.tempSelectedNotes);
-                    InvalidateVisual();
+                    CoalescedInvalidate.Request(this);
                 });
             MessageBus.Current.Listen<CurveSelectionEvent>()
                 .Subscribe(e => {
                     curveSelection = e.selection;
-                    InvalidateVisual();
+                    CoalescedInvalidate.Request(this);
                 });
             MessageBus.Current.Listen<ThemeChangedEvent>()
                 .Subscribe(_ => {
                     cachedFillBrush = null;
                     cachedFillBrushKey = null;
-                    InvalidateVisual();
+                    CoalescedInvalidate.Request(this);
                 });
             MessageBus.Current.Listen<ExpressionCurveStyleChangedEvent>()
-                .Subscribe(_ => InvalidateVisual());
+                .Subscribe(_ => CoalescedInvalidate.Request(this));
         }
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change) {
@@ -112,11 +112,13 @@ namespace OpenUtau.App.Controls {
             if (change.Property == PartProperty ||
                 change.Property == KeyProperty ||
                 change.Property == TickWidthProperty ||
-                change.Property == TickOffsetProperty) {
+                change.Property == TickOffsetProperty ||
+                change.Property == BoundsProperty ||
+                change.Property == DataContextProperty) {
                 cachedFillBrush = null;
                 cachedFillBrushKey = null;
+                CoalescedInvalidate.Request(this);
             }
-            InvalidateVisual();
         }
 
         public override void Render(DrawingContext context) {

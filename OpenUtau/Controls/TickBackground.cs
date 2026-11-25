@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls.Primitives;
@@ -84,6 +85,7 @@ namespace OpenUtau.App.Controls {
         private int _snapDiv;
         private ObservableCollection<int>? _snapTicks;
         private bool _showBar = true;
+        private readonly List<int> _snapScratch = new();
 
         private Pen penBar = null!;
         private Pen penBeatUnit = null!;
@@ -170,9 +172,9 @@ namespace OpenUtau.App.Controls {
                 bar--;
             }
             int barTick = project.timeAxis.BarBeatToTickPos(bar, 0);
-            SnapTicks?.Clear();
+            _snapScratch.Clear();
             while (barTick <= rightTick) {
-                SnapTicks?.Add(barTick);
+                _snapScratch.Add(barTick);
                 double x = Math.Round(barTick * TickWidth - pixelOffset) + 0.5;
                 double y = -0.5;
                 if (showBar) {
@@ -198,7 +200,7 @@ namespace OpenUtau.App.Controls {
                 }
                 if (nextBarTick > leftTick) {
                     for (int tick = barTick + ticksPerLine; tick < nextBarTick; tick += ticksPerLine) {
-                        SnapTicks?.Add(tick);
+                        _snapScratch.Add(tick);
                         project.timeAxis.TickPosToBarBeat(tick, out int snapBar, out int snapBeat, out int snapRemainingTicks);
                         var pen = snapRemainingTicks != 0 ? penDanshed : penBeatUnit;
                         x = Math.Round(tick * TickWidth - pixelOffset) + 0.5;
@@ -208,7 +210,8 @@ namespace OpenUtau.App.Controls {
                 barTick = nextBarTick;
                 bar++;
             }
-            SnapTicks?.Add(barTick);
+            _snapScratch.Add(barTick);
+            ReplaceSnapTicks(_snapScratch);
 
             if (showBar) {
                 foreach (var tempo in project.tempos) {
@@ -229,6 +232,33 @@ namespace OpenUtau.App.Controls {
                         textLayout.Draw(context, new Point());
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// Avoid ObservableCollection Clear/Add spam on every paint when the grid
+        /// did not change — subscribers (snap) otherwise churn on scroll.
+        /// </summary>
+        void ReplaceSnapTicks(List<int> source) {
+            var target = SnapTicks;
+            if (target == null) {
+                return;
+            }
+            if (target.Count == source.Count) {
+                bool same = true;
+                for (int i = 0; i < source.Count; i++) {
+                    if (target[i] != source[i]) {
+                        same = false;
+                        break;
+                    }
+                }
+                if (same) {
+                    return;
+                }
+            }
+            target.Clear();
+            for (int i = 0; i < source.Count; i++) {
+                target.Add(source[i]);
             }
         }
     }
