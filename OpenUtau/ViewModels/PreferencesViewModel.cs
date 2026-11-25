@@ -79,6 +79,20 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool Beta { get; set; }
         [Reactive] public partial bool PlaySineWhenNoSinger { get; set; }
 
+        public List<string> AutosaveModeOptions { get; } = new() {
+            ThemeManager.GetString("prefs.advanced.autosave.mode.backupfile"),
+            ThemeManager.GetString("prefs.advanced.autosave.mode.saveexists"),
+            ThemeManager.GetString("prefs.advanced.autosave.mode.off"),
+        };
+        [Reactive] public partial int AutosaveMode { get; set; }
+        public bool IsAutosaveEnabled => AutosaveMode != 2;
+
+        public List<string> AutosaveIntervals { get; } = new() {
+            "10", "15", "30", "60", "120", "300", "600", "900", "1800"
+        };
+        [Reactive] public partial int AutosaveIntervalIndex { get; set; }
+        [Reactive] public partial bool DeleteAutoSaveOnClose { get; set; }
+
         // DiffSinger voice color
         [Reactive] public partial string VoiceColorCurveMaxText { get; set; } = "100";
 
@@ -660,6 +674,14 @@ namespace OpenUtau.App.ViewModels {
             NoteCornerRadius = Math.Clamp(Preferences.Default.NoteCornerRadius, 0, 12);
             Beta = Preferences.Default.Beta;
             PlaySineWhenNoSinger = Preferences.Default.PlaySineWhenNoSinger;
+            if (Preferences.Default.AutosaveEnabled) {
+                AutosaveMode = Preferences.Default.AutosaveInPlace ? 1 : 0;
+            } else {
+                AutosaveMode = 2;
+            }
+            AutosaveIntervalIndex = Math.Max(0, AutosaveIntervals.IndexOf(
+                Preferences.Default.AutosaveIntervalSec.ToString()));
+            DeleteAutoSaveOnClose = Preferences.Default.DeleteAutoSaveOnClose;
             VoiceColorCurveMaxText = Preferences.GetVoiceColorCurveMax().ToString();
             this.WhenAnyValue(vm => vm.VoiceColorCurveMaxText)
                 .Subscribe(text => {
@@ -1077,6 +1099,40 @@ namespace OpenUtau.App.ViewModels {
                     DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
                     DocManager.Inst.ExecuteCmd(new WaveformReadyNotification());
                     MessageBus.Current.SendMessage(new TracksRefreshEvent());
+                });
+            this.WhenAnyValue(vm => vm.AutosaveMode)
+                .Skip(1)
+                .Subscribe(mode => {
+                    switch (mode) {
+                        case 0:
+                            Preferences.Default.AutosaveEnabled = true;
+                            Preferences.Default.AutosaveInPlace = false;
+                            break;
+                        case 1:
+                            Preferences.Default.AutosaveEnabled = true;
+                            Preferences.Default.AutosaveInPlace = true;
+                            break;
+                        default:
+                            Preferences.Default.AutosaveEnabled = false;
+                            break;
+                    }
+                    this.RaisePropertyChanged(nameof(IsAutosaveEnabled));
+                    Preferences.Save();
+                });
+            this.WhenAnyValue(vm => vm.AutosaveIntervalIndex)
+                .Skip(1)
+                .Subscribe(index => {
+                    if (index < 0 || index >= AutosaveIntervals.Count) {
+                        return;
+                    }
+                    Preferences.Default.AutosaveIntervalSec = int.Parse(AutosaveIntervals[index]);
+                    Preferences.Save();
+                });
+            this.WhenAnyValue(vm => vm.DeleteAutoSaveOnClose)
+                .Skip(1)
+                .Subscribe(deleteAutoSaveOnClose => {
+                    Preferences.Default.DeleteAutoSaveOnClose = deleteAutoSaveOnClose;
+                    Preferences.Save();
                 });
             this.WhenAnyValue(vm => vm.LyricsHelper)
                 .Skip(1)

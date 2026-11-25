@@ -635,6 +635,17 @@ OpenUtau стремится стать средой редактирования
   <system:String x:Key="prefs.advanced.lyricshelper">Текстовый помощник</system:String>
   <system:String x:Key="prefs.advanced.lyricshelper.brackets">Добавить скобки в текстовом помощнике</system:String>
   <system:String x:Key="prefs.advanced.rememberfiletypes">Запомнить эти типы файлов в &quot;Открыть недавние&quot;</system:String>
+  <system:String x:Key="prefs.advanced.autosave.mode">Автосохранение</system:String>
+  <system:String x:Key="prefs.advanced.autosave.mode.backupfile">Резервный файл рядом с проектом</system:String>
+  <system:String x:Key="prefs.advanced.autosave.mode.saveexists">Сохранять файл проекта напрямую</system:String>
+  <system:String x:Key="prefs.advanced.autosave.mode.off">Отключено</system:String>
+  <system:String x:Key="prefs.advanced.autosave.interval">Интервал автосохранения</system:String>
+  <system:String x:Key="prefs.advanced.autosave.deleteautosave">Удалять файл автосохранения при штатном выходе</system:String>
+  <system:String x:Key="dialogs.autosave.warning.caption">Предупреждение об автосохранении</system:String>
+  <system:String x:Key="dialogs.autosave.warning.message">Открыт проект из файла автосохранения.
+Убедитесь, что это нужный проект.</system:String>
+  <system:String x:Key="errors.failed.autosave">Не удалось автосохранить. Проверьте файл проекта.</system:String>
+  <system:String x:Key="progress.autosaved">Проект автосохранен. {0}</system:String>
   <system:String x:Key="prefs.advanced.resamplerlogging">Журналирование ресамплера</system:String>
   <system:String x:Key="prefs.advanced.resamplerlogging.warn">Сохраняет вывод ресамплера в файлах лога. Эта опция замедляет работу пользовательского интерфейса и рендеринга.</system:String>
   <system:String x:Key="prefs.advanced.stable">Стабильный</system:String>

@@ -275,7 +275,7 @@ namespace OpenUtau.Core {
                 }
                 string dir = untitled
                     ? PathManager.Inst.BackupsPath
-                    : Path.GetDirectoryName(Project.FilePath);
+                    : Path.GetDirectoryName(Project.FilePath) ?? string.Empty;
                 string filename = untitled
                     ? "Untitled"
                     : Path.GetFileNameWithoutExtension(Project.FilePath);
@@ -296,33 +296,74 @@ namespace OpenUtau.Core {
             RenderView.Inst.InvalidateAll();
         }
 
-        public void AutoSave() {
+        private static readonly string[] RecoverySuffixes = ["-autosave", "-backup"];
+
+        private string GetAutosavePath() {
+            if (string.IsNullOrEmpty(Project.FilePath)) {
+                Directory.CreateDirectory(PathManager.Inst.BackupsPath);
+                return Path.Join(PathManager.Inst.BackupsPath, "Untitled-autosave.ustx");
+            }
+            string dir = Path.GetDirectoryName(Project.FilePath) ?? string.Empty;
+            string filename = Path.GetFileNameWithoutExtension(Project.FilePath);
+            // Editing an autosave/backup itself: write back to that file rather than nesting suffixes.
+            return RecoverySuffixes.Any(suffix => filename.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                ? Project.FilePath
+                : Path.Join(dir, filename + "-autosave.ustx");
+        }
+
+        public static bool IsAutoSaveFile(string filePath) {
+            if (string.IsNullOrEmpty(filePath)) {
+                return false;
+            }
+            string fileName = Path.GetFileName(filePath);
+            return RecoverySuffixes.Any(suffix => fileName.EndsWith(suffix + ".ustx", StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>Deletes the sidecar autosave for <paramref name="filePath"/>. Returns false if that path is itself the autosave.</summary>
+        public bool DeleteAutoSave(string filePath) {
+            try {
+                string backup = GetAutosavePath();
+                if (filePath.Equals(backup, StringComparison.OrdinalIgnoreCase)) {
+                    return false;
+                }
+                if (!File.Exists(backup)) {
+                    return true;
+                }
+                Log.Information($"Deleting autosave {backup}.");
+                File.Delete(backup);
+                Log.Information($"Deleted autosave {backup}.");
+            } catch (Exception e) {
+                Log.Error(e, "Autosave could not be deleted.");
+            }
+            return true;
+        }
+
+        /// <returns>true if a file was written; false on failure; null if disabled or nothing to save.</returns>
+        public bool? AutoSave() {
             if (Project == null) {
-                return;
+                return null;
+            }
+            if (!Preferences.Default.AutosaveEnabled) {
+                return null;
             }
             if (undoQueue.LastOrDefault() == autosavedPoint) {
                 Log.Information("Autosave skipped.");
-                return;
+                return null;
             }
             try {
-                bool untitled = string.IsNullOrEmpty(Project.FilePath);
-                if (untitled) {
-                    Directory.CreateDirectory(PathManager.Inst.BackupsPath);
-                }
-                string dir = untitled
-                    ? PathManager.Inst.BackupsPath
-                    : Path.GetDirectoryName(Project.FilePath);
-                string filename = untitled
-                    ? "Untitled"
-                    : Path.GetFileNameWithoutExtension(Project.FilePath);
-
-                string backup = Path.Join(dir, filename + "-autosave.ustx");
-                Log.Information($"Autosave {backup}.");
+                string backup = GetAutosavePath();
+                Log.Information("Autosave {Backup}.", backup);
                 Format.Ustx.AutoSave(backup, Project);
-                Log.Information($"Autosaved {backup}.");
+                Log.Information("Autosaved {Backup}.", backup);
                 autosavedPoint = undoQueue.LastOrDefault();
+                if (backup == Project.FilePath) {
+                    savedPoint = autosavedPoint;
+                    Project.Saved = true;
+                }
+                return true;
             } catch (Exception e) {
                 Log.Error(e, "Autosave failed.");
+                return false;
             }
         }
 
@@ -350,6 +391,16 @@ namespace OpenUtau.Core {
                         Format.Ustx.Save(saveProjectNotif.Path, Project);
                     }
                 } else if (cmd is LoadProjectNotification notification) {
+                    if (Preferences.Default.DeleteAutoSaveOnClose) {
+                        string previousPath = Project?.FilePath ?? string.Empty;
+                        if (!string.IsNullOrWhiteSpace(previousPath)) {
+                            if (!DeleteAutoSave(previousPath)) {
+                                Log.Warning("Project edited is autosaved file, preserving.");
+                            }
+                        } else {
+                            Log.Warning("Project filepath is empty, preserving autosave file.");
+                        }
+                    }
                     PhraseWaveformCache.Clear();
                     undoQueue.Clear();
                     redoQueue.Clear();

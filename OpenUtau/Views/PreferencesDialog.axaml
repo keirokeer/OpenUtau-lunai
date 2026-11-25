@@ -13,6 +13,7 @@
         Width="700" Height="460">
   <Window.Resources>
     <vm:CultureNameConverter x:Key="cultureNameConverter"/>
+    <vm:AutosaveIntervalConverter x:Key="autosaveIntervalConverter"/>
   </Window.Resources>
   <Window.Styles>
     <Style Selector="StackPanel">
@@ -136,6 +137,26 @@
           <Grid Margin="0,5,0,0">
             <TextBlock Text="{DynamicResource prefs.general.sinewhennosinger}" HorizontalAlignment="Left"/>
             <ToggleSwitch IsChecked="{Binding PlaySineWhenNoSinger}"/>
+          </Grid>
+          <TextBlock Text="{DynamicResource prefs.advanced.autosave.mode}" Margin="0,10,0,0" FontWeight="Bold"/>
+          <c:WorkspacePanelComboBox Classes="workspacePanelCombo"
+                                    ItemsSource="{Binding AutosaveModeOptions}"
+                                    SelectedIndex="{Binding AutosaveMode}"/>
+          <TextBlock Text="{DynamicResource prefs.advanced.autosave.interval}" Margin="0,10,0,0" FontWeight="Bold"
+                     IsVisible="{Binding IsAutosaveEnabled}"/>
+          <c:WorkspacePanelComboBox Classes="workspacePanelCombo"
+                                    ItemsSource="{Binding AutosaveIntervals}"
+                                    SelectedIndex="{Binding AutosaveIntervalIndex}"
+                                    IsVisible="{Binding IsAutosaveEnabled}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Converter={StaticResource autosaveIntervalConverter}}"/>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </c:WorkspacePanelComboBox>
+          <Grid Margin="0,5,0,0">
+            <TextBlock Text="{DynamicResource prefs.advanced.autosave.deleteautosave}" HorizontalAlignment="Left"/>
+            <ToggleSwitch IsChecked="{Binding DeleteAutoSaveOnClose}"/>
           </Grid>
         </StackPanel>
 

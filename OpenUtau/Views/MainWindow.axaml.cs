@@ -71,6 +71,7 @@ namespace OpenUtau.App.Views {
 
         private readonly DispatcherTimer timer;
         private readonly DispatcherTimer autosaveTimer;
+        private DateTime lastAutosave = DateTime.UtcNow;
         private bool forceClose;
 
         private bool shouldOpenPartsContextMenu;
@@ -128,9 +129,37 @@ namespace OpenUtau.App.Views {
             timer.Start();
 
             autosaveTimer = new DispatcherTimer(
-                TimeSpan.FromSeconds(30),
+                TimeSpan.FromSeconds(1),
                 DispatcherPriority.Normal,
-                (sender, args) => DocManager.Inst.AutoSave());
+                (_, _) => {
+                    if (!Preferences.Default.AutosaveEnabled) {
+                        return;
+                    }
+                    if ((DateTime.UtcNow - lastAutosave).TotalSeconds
+                        < Math.Max(1, Preferences.Default.AutosaveIntervalSec)) {
+                        return;
+                    }
+                    lastAutosave = DateTime.UtcNow;
+
+                    bool hasPath = !string.IsNullOrWhiteSpace(DocManager.Inst.Project?.FilePath);
+                    if (Preferences.Default.AutosaveInPlace && hasPath) {
+                        viewModel.SaveProject();
+                        string message = string.Format(
+                            ThemeManager.GetString("progress.saved"), DateTime.Now);
+                        DocManager.Inst.ExecuteCmd(new ProgressBarNotification(0, message, autoClearSeconds: 3));
+                    } else {
+                        var result = DocManager.Inst.AutoSave();
+                        if (result == true) {
+                            string message = string.Format(
+                                ThemeManager.GetString("progress.autosaved"), DateTime.Now);
+                            DocManager.Inst.ExecuteCmd(new ProgressBarNotification(0, message, autoClearSeconds: 3));
+                            viewModel.RaisePropertyChanged(nameof(viewModel.Title));
+                        } else if (result == false) {
+                            DocManager.Inst.ExecuteCmd(new ToastNotification(
+                                "MainWindow", "Failed to autosave", "errors.failed.autosave"));
+                        }
+                    }
+                });
             autosaveTimer.Start();
 
             notificationManager = new WindowNotificationManager(this) {
@@ -188,6 +217,20 @@ namespace OpenUtau.App.Views {
             Opened += (_, _) => Dispatcher.UIThread.Post(
                 PianoRollViewModel.WarmUpAppearancePreferences,
                 DispatcherPriority.Background);
+
+            Closed += (_, _) => {
+                if (!Preferences.Default.DeleteAutoSaveOnClose) {
+                    return;
+                }
+                string filePath = DocManager.Inst.Project?.FilePath ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(filePath)) {
+                    Log.Warning("Project filepath is empty, preserving autosave file.");
+                    return;
+                }
+                if (!DocManager.Inst.DeleteAutoSave(filePath)) {
+                    Log.Warning("Project edited is autosaved file, preserving.");
+                }
+            };
         }
 
         public void InitProject() {

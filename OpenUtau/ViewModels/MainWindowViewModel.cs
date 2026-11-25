@@ -6,6 +6,7 @@ using System.Reactive;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using DynamicData.Binding;
 using OpenUtau.App;
@@ -295,12 +296,22 @@ namespace OpenUtau.App.ViewModels {
 
 
 
-        public void OpenProject(string[] files, Core.Format.ProjectImportOptions? importOptions = null, bool forceOpenNewer = false) {
+        public async void OpenProject(string[] files, Core.Format.ProjectImportOptions? importOptions = null, bool forceOpenNewer = false) {
             if (files == null) {
                 return;
             }
             DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), true, "project"));
             try {
+                if (files.Any(DocManager.IsAutoSaveFile)) {
+                    var lifetime = Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
+                    if (lifetime?.MainWindow != null) {
+                        await MessageBox.Show(
+                            lifetime.MainWindow,
+                            ThemeManager.GetString("dialogs.autosave.warning.message"),
+                            ThemeManager.GetString("dialogs.autosave.warning.caption"),
+                            MessageBox.MessageBoxButtons.Ok);
+                    }
+                }
 
                 Core.Format.Formats.LoadProject(files, importOptions, forceOpenNewer);
                 DocManager.Inst.ExecuteCmd(new VoiceColorRemappingNotification(-1, true));
