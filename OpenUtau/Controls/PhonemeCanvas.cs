@@ -141,15 +141,11 @@ namespace OpenUtau.App.Controls {
             if (Part == null || !ShowPhoneme) {
                 return;
             }
-            string langCode = PhonemeUIRender.getLangCode(Part);
             var viewModel = ((PianoRollViewModel?)DataContext)?.NotesViewModel;
             if (viewModel == null) {
                 return;
             }
             bool diffSingerMode = Preferences.Default.DiffSingerPhonemePanelMode;
-            bool usePhonemeBars = diffSingerMode || !PhonemeUIRender.SupportsPhonemeEnvelope(Part);
-            var track = Part.trackNo < viewModel.Project.tracks.Count ? viewModel.Project.tracks[Part.trackNo] : null;
-            bool hideLangPrefix = PhonemeUIRender.ShouldHideLangPrefixForDisplay(track);
             if (!diffSingerMode) {
                 context.DrawRectangle(GetEmbeddedBackgroundBrush(), null, Bounds.WithX(0).WithY(0));
             } else if (Background is IBrush bg) {
@@ -157,6 +153,27 @@ namespace OpenUtau.App.Controls {
             }
             double leftTick = TickOffset - 480;
             double rightTick = TickOffset + Bounds.Width / TickWidth + 480;
+            // The phonemes of the other parts on the track, see-through as their notes are.
+            using (context.PushOpacity(NotesCanvas.OtherPartOpacity)) {
+                foreach (var other in viewModel.OtherPartsOnTrack) {
+                    int offset = other.position - Part.position;
+                    if (other.Duration + offset <= leftTick || rightTick <= offset) {
+                        continue;
+                    }
+                    using var moved = context.PushTransform(Matrix.CreateTranslation(offset * TickWidth, 0));
+                    RenderPhonemes(context, viewModel, other, leftTick - offset, rightTick - offset);
+                }
+            }
+            RenderPhonemes(context, viewModel, Part, leftTick, rightTick);
+        }
+
+        /// <summary>Draws a part's phonemes between two ticks of that part, in that part's ticks.</summary>
+        private void RenderPhonemes(DrawingContext context, NotesViewModel viewModel, UVoicePart part, double leftTick, double rightTick) {
+            string langCode = PhonemeUIRender.getLangCode(part);
+            bool diffSingerMode = Preferences.Default.DiffSingerPhonemePanelMode;
+            bool usePhonemeBars = diffSingerMode || !PhonemeUIRender.SupportsPhonemeEnvelope(part);
+            var track = part.trackNo < viewModel.Project.tracks.Count ? viewModel.Project.tracks[part.trackNo] : null;
+            bool hideLangPrefix = PhonemeUIRender.ShouldHideLangPrefixForDisplay(track);
             bool raiseText = false;
             double lastTextEndX = double.NegativeInfinity;
 
@@ -171,12 +188,12 @@ namespace OpenUtau.App.Controls {
             }
             // Right-edge sticks only at render-phrase ends (not every phoneme bar).
             var phraseEndPhonemes = new HashSet<UPhoneme>();
-            if (usePhonemeBars && Part.renderPhrases != null) {
-                foreach (var phrase in Part.renderPhrases) {
-                    int phraseStart = phrase.position - Part.position;
+            if (usePhonemeBars && part.renderPhrases != null) {
+                foreach (var phrase in part.renderPhrases) {
+                    int phraseStart = phrase.position - part.position;
                     int phraseEnd = phraseStart + phrase.duration;
                     UPhoneme? last = null;
-                    foreach (var ph in Part.phonemes) {
+                    foreach (var ph in part.phonemes) {
                         if (ph.Parent.OverlapError) {
                             continue;
                         }
@@ -192,12 +209,12 @@ namespace OpenUtau.App.Controls {
                     }
                 }
                 // Before phrases exist, keep a closing stick on the last phoneme.
-                if (phraseEndPhonemes.Count == 0 && Part.phonemes.Count > 0) {
-                    phraseEndPhonemes.Add(Part.phonemes[Part.phonemes.Count - 1]);
+                if (phraseEndPhonemes.Count == 0 && part.phonemes.Count > 0) {
+                    phraseEndPhonemes.Add(part.phonemes[part.phonemes.Count - 1]);
                 }
             }
-            foreach (var phoneme in Part.phonemes) {
-                double leftBound = viewModel.Project.timeAxis.MsPosToTickPos(phoneme.PositionMs - phoneme.preutter) - Part.position;
+            foreach (var phoneme in part.phonemes) {
+                double leftBound = viewModel.Project.timeAxis.MsPosToTickPos(phoneme.PositionMs - phoneme.preutter) - part.position;
                 double rightBound = phoneme.End;
                 if (leftBound > rightTick || rightBound < leftTick || phoneme.Parent.OverlapError) {
                     continue;
@@ -230,15 +247,15 @@ namespace OpenUtau.App.Controls {
                     } else {
                         brush = selectedNotes.Contains(phoneme.Parent) ? ThemeManager.NoteBrushPressed : ThemeManager.PhonemeBrush;
                         // Standard UTAU mode: draw envelope shape with preutter/overlap points
-                        double x0 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[0].X) - Part.position, 0).X;
+                        double x0 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[0].X) - part.position, 0).X;
                         double y0 = (1 - phoneme.envelope.data[0].Y / 100) * barHeight;
-                        double x1 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[1].X) - Part.position, 0).X;
+                        double x1 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[1].X) - part.position, 0).X;
                         double y1 = (1 - phoneme.envelope.data[1].Y / 100) * barHeight;
-                        double x2 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[2].X) - Part.position, 0).X;
+                        double x2 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[2].X) - part.position, 0).X;
                         double y2 = (1 - phoneme.envelope.data[2].Y / 100) * barHeight;
-                        double x3 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[3].X) - Part.position, 0).X;
+                        double x3 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[3].X) - part.position, 0).X;
                         double y3 = (1 - phoneme.envelope.data[3].Y / 100) * barHeight;
-                        double x4 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[4].X) - Part.position, 0).X;
+                        double x4 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[4].X) - part.position, 0).X;
                         double y4 = (1 - phoneme.envelope.data[4].Y / 100) * barHeight;
 
                         var point0 = new Point(x0, barY + y0);

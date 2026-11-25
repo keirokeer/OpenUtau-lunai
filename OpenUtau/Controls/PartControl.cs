@@ -66,16 +66,6 @@ namespace OpenUtau.App.Controls {
                 nameof(FadeOut),
                 o => o.FadeOut,
                 (o, v) => o.FadeOut = v);
-        public static readonly DirectProperty<PartControl, double> PianoRollViewTickOffsetProperty =
-            AvaloniaProperty.RegisterDirect<PartControl, double>(
-                nameof(PianoRollViewTickOffset),
-                o => o.PianoRollViewTickOffset,
-                (o, v) => o.PianoRollViewTickOffset = v);
-        public static readonly DirectProperty<PartControl, double> PianoRollViewViewportTicksProperty =
-            AvaloniaProperty.RegisterDirect<PartControl, double>(
-                nameof(PianoRollViewViewportTicks),
-                o => o.PianoRollViewViewportTicks,
-                (o, v) => o.PianoRollViewViewportTicks = v);
 
         // Tick width in pixel.
         public double TickWidth {
@@ -114,14 +104,6 @@ namespace OpenUtau.App.Controls {
             get { return Width - (fadeOut * TickWidth); }
             set { SetAndRaise(FadeOutProperty, ref fadeOut, value); }
         }
-        public double PianoRollViewTickOffset {
-            get => pianoRollViewTickOffset;
-            set => SetAndRaise(PianoRollViewTickOffsetProperty, ref pianoRollViewTickOffset, value);
-        }
-        public double PianoRollViewViewportTicks {
-            get => pianoRollViewViewportTicks;
-            set => SetAndRaise(PianoRollViewViewportTicksProperty, ref pianoRollViewViewportTicks, value);
-        }
 
         private double tickWidth;
         private double trackHeight;
@@ -132,8 +114,6 @@ namespace OpenUtau.App.Controls {
         private bool selected;
         private double fadeIn;
         private double fadeOut;
-        private double pianoRollViewTickOffset;
-        private double pianoRollViewViewportTicks;
         private Geometry pointGeometry;
 
         public readonly UPart part;
@@ -143,9 +123,6 @@ namespace OpenUtau.App.Controls {
         private const double ShowThroughOpacity = 0.5;
         private const double HatchSpacing = 8;
         private static readonly IPen hatchPen = new Pen(new SolidColorBrush(Avalonia.Media.Colors.White, 0.25), 1);
-        private static readonly IBrush PianoRollViewportFill =
-            new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
-        private static readonly IPen PianoRollViewportPen = new Pen(Brushes.White, 2);
         private List<IDisposable> unbinds = new List<IDisposable>();
         private WriteableBitmap? bitmap;
         private int[] bitmapData;
@@ -165,8 +142,6 @@ namespace OpenUtau.App.Controls {
                 (tick, track) => new Point(-tick * TickWidth, -track * TrackHeight))));
             unbinds.Add(this.Bind(ViewWidthProperty, canvas.WhenAnyValue(x => x.Bounds).Select(bounds => bounds.Width)));
             unbinds.Add(this.Bind(TickOffsetProperty, canvas.WhenAnyValue(x => x.TickOffset).Select(tickOffset => tickOffset)));
-            unbinds.Add(this.Bind(PianoRollViewTickOffsetProperty, canvas.GetObservable(PartsCanvas.PianoRollViewTickOffsetProperty)));
-            unbinds.Add(this.Bind(PianoRollViewViewportTicksProperty, canvas.GetObservable(PartsCanvas.PianoRollViewViewportTicksProperty)));
 
             SetPosition();
             Refersh();
@@ -214,22 +189,6 @@ namespace OpenUtau.App.Controls {
             Canvas.SetLeft(this, Offset.X + part.position * tickWidth);
             Canvas.SetTop(this, Offset.Y + part.trackNo * trackHeight);
             DrawnSpan = (part.trackNo, part.position, part.End);
-        }
-
-        public bool TryHitViewport(Point localPoint) {
-            if (partsCanvas.PianoRollOpenPart != part || pianoRollViewViewportTicks <= 0 || tickWidth <= 0) {
-                return false;
-            }
-            const double inset = 1;
-            double outerWidth = Math.Max(0, Width - 2 * inset);
-            double vpLeft = Math.Max(0, pianoRollViewTickOffset * tickWidth);
-            double vpRight = Math.Min(outerWidth,
-                (pianoRollViewTickOffset + pianoRollViewViewportTicks) * tickWidth);
-            if (vpRight <= vpLeft + 1) {
-                return false;
-            }
-            return localPoint.X >= inset + vpLeft && localPoint.X <= inset + vpRight
-                && localPoint.Y >= inset && localPoint.Y <= Height - inset;
         }
 
         public void SetSize() {
@@ -341,17 +300,6 @@ namespace OpenUtau.App.Controls {
                     (TickOffset + ViewWidth / TickWidth - part.position) * TickWidth);
             }
             context.DrawRectangle(null, borderPen, borderRect, cornerRadius, cornerRadius);
-
-            if (isOpenInPianoRoll && pianoRollViewViewportTicks > 0) {
-                double vpLeft = Math.Max(0, pianoRollViewTickOffset * tickWidth);
-                double vpRight = Math.Min(outerRect.Width,
-                    (pianoRollViewTickOffset + pianoRollViewViewportTicks) * tickWidth);
-                if (vpRight > vpLeft + 1) {
-                    var vpRect = new Rect(outerRect.X + vpLeft, outerRect.Y, vpRight - vpLeft, outerRect.Height);
-                    context.DrawRectangle(PianoRollViewportFill, PianoRollViewportPen,
-                        new RoundedRect(vpRect, new CornerRadius(3)));
-                }
-            }
 
             var textLayout = TextLayoutCache.Get(Text, Brushes.White, 12);
             double labelX = outerRect.X + Math.Max(6, visibleLeft + 6);

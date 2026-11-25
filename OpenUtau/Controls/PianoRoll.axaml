@@ -92,6 +92,7 @@
                  Height="10" Margin="{Binding NotesViewModel.PianoRollHScrollBottomMargin}"
                  Orientation="Horizontal" AllowAutoHide="False"
                  Padding="0" ClipToBounds="True"
+                 Minimum="{Binding NotesViewModel.HScrollBarMin, Mode=OneWay}"
                  Maximum="{Binding NotesViewModel.HScrollBarMax, Mode=OneWay}"
                  Value="{Binding NotesViewModel.TickOffset}"
                  ViewportSize="{Binding NotesViewModel.ViewportTicks}"

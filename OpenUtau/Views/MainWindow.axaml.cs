@@ -1418,6 +1418,12 @@ namespace OpenUtau.App.Views {
                 if (args.KeyModifiers == cmdKey) {
                     partEditState = new PartSelectionEditState(control, viewModel, SelectionBox);
                     Cursor = ViewConstants.cursorCross;
+                } else if (pianoRoll != null && control is PartsCanvas partsCanvas
+                    && partsCanvas.HitPianoRollViewport(point.Position)
+                    && pianoRoll.ViewModel?.NotesViewModel is { } notesVmForViewport) {
+                    // The piano roll's view can span parts and the space between them.
+                    partEditState = new PartViewportScrollState(control, viewModel, notesVmForViewport);
+                    Cursor = ViewConstants.cursorHandGrab;
                 } else if (hitControl == control) {
                     viewModel.TracksViewModel.DeselectParts();
                     var part = viewModel.TracksViewModel.MaybeAddPart(point.Position);
@@ -1427,8 +1433,6 @@ namespace OpenUtau.App.Views {
                         Cursor = ViewConstants.cursorSizeAll;
                     }
                 } else if (hitControl is PartControl partControl) {
-                    var localOnPart = args.GetCurrentPoint(partControl).Position;
-                    var notesVm = pianoRoll?.ViewModel?.NotesViewModel;
                     bool fadein = false;
                     bool fadeout = false;
                     if (partControl.part is UWavePart && point.Position.Y < partControl.Bounds.Top + 6) {
@@ -1454,10 +1458,6 @@ namespace OpenUtau.App.Views {
                     } else if (FindCoveredPartEdge(control, partControl, point.Position, out bool coveredStart) is PartControl covered) {
                         partEditState = new PartResizeEditState(control, viewModel, covered.part, coveredStart);
                         Cursor = ViewConstants.cursorSizeWE;
-                    } else if (partControl.TryHitViewport(localOnPart)
-                        && notesVm != null && notesVm.Part == partControl.part) {
-                        partEditState = new PartViewportScrollState(control, viewModel, notesVm, partControl);
-                        Cursor = ViewConstants.cursorHandGrab;
                     } else {
                         partEditState = new PartMoveEditState(control, viewModel, partControl.part);
                         Cursor = ViewConstants.cursorSizeAll;
@@ -1524,8 +1524,11 @@ namespace OpenUtau.App.Views {
                 return;
             }
             var hitControl = control.InputHitTest(point.Position);
-            if (hitControl is PartControl partControl) {
-                var localOnPart = args.GetCurrentPoint(partControl).Position;
+            var partsCanvas = control as PartsCanvas;
+            partsCanvas?.HoverPianoRollViewport(point.Position);
+            if (pianoRoll != null && partsCanvas != null && partsCanvas.HitPianoRollViewport(point.Position)) {
+                Cursor = ViewConstants.cursorHand;
+            } else if (hitControl is PartControl partControl) {
                 bool fadein = false;
                 bool fadeout = false;
                 if (partControl.part is UWavePart && point.Position.Y < partControl.Bounds.Top + 6) {
@@ -1540,8 +1543,6 @@ namespace OpenUtau.App.Views {
                     Cursor = ViewConstants.cursorHand;
                 } else if (skip || trim || FindCoveredPartEdge(control, partControl, point.Position, out _) != null) {
                     Cursor = ViewConstants.cursorSizeWE;
-                } else if (partControl.TryHitViewport(localOnPart)) {
-                    Cursor = ViewConstants.cursorHand;
                 } else {
                     Cursor = null;
                 }
@@ -1588,6 +1589,7 @@ namespace OpenUtau.App.Views {
             if (partEditState == null) {
                 Cursor = null;
             }
+            (sender as PartsCanvas)?.HoverPianoRollViewport(null);
         }
 
         public void PartsCanvasPointerReleased(object sender, PointerReleasedEventArgs args) {

@@ -300,27 +300,17 @@ namespace OpenUtau.App.Views {
 
     class PartViewportScrollState : PartEditState {
         readonly NotesViewModel notesVm;
-        readonly PartControl partControl;
-        double startLocalX;
         double startTickOffset;
 
         public PartViewportScrollState(
-            Control control, MainWindowViewModel vm, NotesViewModel notesVm, PartControl partControl)
+            Control control, MainWindowViewModel vm, NotesViewModel notesVm)
             : base(control, vm) {
             this.notesVm = notesVm;
-            this.partControl = partControl;
         }
 
-        Point CanvasToPartLocal(Point canvasPoint) {
-            var topLeft = partControl.TranslatePoint(new Point(0, 0), control)
-                ?? new Point(Canvas.GetLeft(partControl), Canvas.GetTop(partControl));
-            return canvasPoint - topLeft;
-        }
-
-        public override void Begin(IPointer pointer, Point canvasPoint) {
+        public override void Begin(IPointer pointer, Point point) {
             pointer.Capture(control);
-            var local = CanvasToPartLocal(canvasPoint);
-            startLocalX = local.X;
+            startPoint = point;
             startTickOffset = notesVm.TickOffset;
         }
 
@@ -328,10 +318,9 @@ namespace OpenUtau.App.Views {
             pointer.Capture(null);
         }
 
-        public override void Update(IPointer pointer, Point canvasPoint) {
-            var local = CanvasToPartLocal(canvasPoint);
-            double deltaTicks = (local.X - startLocalX) / vm.TracksViewModel.TickWidth;
-            notesVm.TickOffset = Math.Clamp(startTickOffset + deltaTicks, 0, notesVm.HScrollBarMax);
+        public override void Update(IPointer pointer, Point point) {
+            double deltaTicks = (point.X - startPoint.X) / vm.TracksViewModel.TickWidth;
+            notesVm.TickOffset = notesVm.ClampTickOffset(startTickOffset + deltaTicks);
         }
     }
 }

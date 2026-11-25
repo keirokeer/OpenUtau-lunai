@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 using OpenUtau.App.ViewModels;
 using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
@@ -81,6 +82,7 @@ namespace OpenUtau.App.Controls {
                     foreach (var control in partControls.Values) {
                         control.InvalidateVisual();
                     }
+                    InvalidatePartViewport();
                 }
             }
         }
@@ -112,7 +114,13 @@ namespace OpenUtau.App.Controls {
 
         Dictionary<UPart, PartControl> partControls = new Dictionary<UPart, PartControl>();
 
+        readonly PianoRollViewportIndicator viewportIndicator;
+
         public PartsCanvas() {
+            viewportIndicator = new PianoRollViewportIndicator(this);
+            Children.Add(viewportIndicator);
+            // Parts move and resize through layout, which moves the piano roll's view with its part.
+            LayoutUpdated += (_, _) => viewportIndicator.InvalidateVisual();
             MessageBus.Current.Listen<TracksRefreshEvent>()
                 .Subscribe(_ => {
                     foreach (var (part, control) in partControls) {
@@ -159,6 +167,12 @@ namespace OpenUtau.App.Controls {
                 });
         }
 
+        protected override Size ArrangeOverride(Size finalSize) {
+            var size = base.ArrangeOverride(finalSize);
+            viewportIndicator.Arrange(new Rect(finalSize));
+            return size;
+        }
+
         /// <summary>
         /// The part controls in the order they are drawn: by z-index, which puts selected parts on
         /// top, then in the order they were added. A later one covers an earlier one.
@@ -198,6 +212,10 @@ namespace OpenUtau.App.Controls {
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change) {
             base.OnPropertyChanged(change);
+            if (change.Property == TickWidthProperty || change.Property == TrackHeightProperty
+                || change.Property == TickOffsetProperty || change.Property == TrackOffsetProperty) {
+                InvalidatePartViewport();
+            }
             if (change.Property == ItemsProperty) {
                 if (change.OldValue != null && change.OldValue is ObservableCollection<UPart> oldCol) {
                     oldCol.CollectionChanged -= Items_CollectionChanged;
@@ -313,9 +331,69 @@ namespace OpenUtau.App.Controls {
             }
         }
 
-        void InvalidatePartViewport() {
-            if (_pianoRollOpenPart != null && partControls.TryGetValue(_pianoRollOpenPart, out var control)) {
-                control.InvalidateVisual();
+        void InvalidatePartViewport() => viewportIndicator.InvalidateVisual();
+
+        /// <summary>
+        /// Where the piano roll's view is, on the row of its open part, in this canvas's coordinates.
+        /// The piano roll scrolls over the whole track, so this can go past the open part.
+        /// </summary>
+        public Rect? PianoRollViewportRect() {
+            if (_pianoRollOpenPart is not UVoicePart part || _pianoRollViewViewportTicks <= 0
+                || !partControls.ContainsKey(part)) {
+                return null;
+            }
+            const double inset = 1;
+            double left = (part.position + _pianoRollViewTickOffset - TickOffset) * TickWidth;
+            double width = _pianoRollViewViewportTicks * TickWidth;
+            double top = (part.trackNo - TrackOffset) * TrackHeight;
+            if (width <= 1) {
+                return null;
+            }
+            return new Rect(left, top + inset, width, Math.Max(0, TrackHeight - 2 * inset));
+        }
+
+        /// <summary>
+        /// Whether a point, in this canvas's coordinates, is on the piano roll's view overlay.
+        /// Lunai hits the whole frame, not only a drag grip.
+        /// </summary>
+        public bool HitPianoRollViewport(Point point) {
+            return PianoRollViewportRect() is Rect viewport && viewport.Contains(point);
+        }
+
+        /// <summary>Shows the overlay as hovered while the pointer is over the piano roll's view.</summary>
+        public void HoverPianoRollViewport(Point? point) {
+            bool hovered = point is Point p && PianoRollViewportRect() is Rect viewport && viewport.Contains(p);
+            if (viewportIndicator.Hovered != hovered) {
+                viewportIndicator.Hovered = hovered;
+                viewportIndicator.InvalidateVisual();
+            }
+        }
+
+        /// <summary>
+        /// Draws the piano roll's view over the parts, across the parts it spans. Lets the pointer
+        /// through; the canvas hit tests the frame.
+        /// </summary>
+        class PianoRollViewportIndicator : Control {
+            static readonly IBrush Fill = new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
+            static readonly IPen Border = new Pen(Brushes.White, 2);
+            // Keeps the white border visible where the view spans the track background between parts.
+            static readonly IPen Outline = new Pen(new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), 4);
+            readonly PartsCanvas canvas;
+            public bool Hovered;
+
+            public PianoRollViewportIndicator(PartsCanvas canvas) {
+                this.canvas = canvas;
+                IsHitTestVisible = false;
+                ZIndex = int.MaxValue;
+            }
+
+            public override void Render(DrawingContext context) {
+                if (canvas.PianoRollViewportRect() is not Rect viewport) {
+                    return;
+                }
+                var shape = new RoundedRect(viewport, new CornerRadius(3));
+                context.DrawRectangle(null, Outline, shape);
+                context.DrawRectangle(Fill, Border, shape);
             }
         }
     }
