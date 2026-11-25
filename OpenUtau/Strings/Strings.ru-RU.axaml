@@ -555,6 +555,7 @@ OpenUtau стремится стать средой редактирования
   <system:String x:Key="pianoroll.toggle.finalpitch">Показать отрендеренный питч (R)</system:String>
   <system:String x:Key="pianoroll.toggle.noteparams">Показать параметры ноты (\)</system:String>
   <system:String x:Key="pianoroll.toggle.hidepianoroll">Спрятать пианоролл</system:String>
+  <system:String x:Key="pianoroll.toggle.keepphonemetiming">Сохранять тайминг фонем при редактировании нот</system:String>
   <system:String x:Key="pianoroll.toggle.overwritepitch">Режим Перезаписи Питча</system:String>
   <system:String x:Key="pianoroll.toggle.phoneme">Показать фонемы (O)</system:String>
   <system:String x:Key="pianoroll.toggle.phonemizer">Посмотреть тэг фонемайзера</system:String>

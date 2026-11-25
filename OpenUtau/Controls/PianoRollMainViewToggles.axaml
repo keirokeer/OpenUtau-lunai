@@ -182,6 +182,25 @@
         </Grid>
       </Grid>
     </ToggleButton>
+    <ToggleButton Name="KeepPhonemeTimingToggle" Classes="sideToolbarToggle keepPhonemeTimingToggle" Margin="0" Padding="0"
+                  IsChecked="{Binding NotesViewModel.KeepPhonemeTiming}">
+      <ToolTip.Tip>
+        <TextBlock Text="{DynamicResource pianoroll.toggle.keepphonemetiming}" Foreground="{DynamicResource ToolTipForegroundBrush}"/>
+      </ToolTip.Tip>
+      <Grid Classes="toolbarIconHostSide">
+        <Grid Classes="toolbarIconHostSideLayout">
+          <!--From https://pictogrammers.com/library/mdi/icon/pin/-->
+          <Path Classes="filled" Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z">
+            <Path.RenderTransform>
+              <TransformGroup>
+                <ScaleTransform ScaleX=".6" ScaleY=".6" />
+                <TranslateTransform X="-2" Y="-2"/>
+              </TransformGroup>
+            </Path.RenderTransform>
+          </Path>
+        </Grid>
+      </Grid>
+    </ToggleButton>
     <ToggleButton Name="SnapToggle" Classes="sideToolbarToggle snapToggle" Margin="0" Padding="0" IsChecked="{Binding NotesViewModel.IsSnapOn}">
       <ToolTip.Tip>
         <TextBlock Text="{DynamicResource pianoroll.toggle.snap}" Foreground="{DynamicResource ToolTipForegroundBrush}"/>

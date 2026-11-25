@@ -480,6 +480,8 @@ namespace OpenUtau.Core.Util {
             public bool ShowRealCurves = false;
             public bool ShowPhonemizerTags = true;
             public bool ShowNoteParams = true;
+            /// <summary>Editing notes in the piano roll keeps the phonemes of the part where they are.</summary>
+            public bool KeepPhonemeTiming = false;
             public bool ShowAppearancePanel = false;
             public bool ShowDiffSingerPanel = false;
             public bool ShowExpressionDefaultsPanel = false;
