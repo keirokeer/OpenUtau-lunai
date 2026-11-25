@@ -140,6 +140,9 @@ namespace OpenUtau.App.Controls {
         private readonly PartsCanvas partsCanvas;
         private readonly Pen notePen = new Pen(Brushes.White, 3);
         private readonly Pen fadePen = new Pen(Brushes.White);
+        private const double ShowThroughOpacity = 0.5;
+        private const double HatchSpacing = 8;
+        private static readonly IPen hatchPen = new Pen(new SolidColorBrush(Avalonia.Media.Colors.White, 0.25), 1);
         private static readonly IBrush PianoRollViewportFill =
             new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
         private static readonly IPen PianoRollViewportPen = new Pen(Brushes.White, 2);
@@ -174,7 +177,7 @@ namespace OpenUtau.App.Controls {
                     if (task.IsFaulted) {
                         Log.Error(task.Exception, "Failed to build peaks");
                     } else {
-                        InvalidateVisual();
+                        Redraw();
                     }
                 }, CancellationToken.None, TaskContinuationOptions.None, scheduler);
             }
@@ -186,6 +189,10 @@ namespace OpenUtau.App.Controls {
                 change.Property == TrackHeightProperty ||
                 change.Property == TickWidthProperty) {
                 SetPosition();
+            }
+            if (change.Property == SelectedProperty) {
+                // Selected parts are drawn on top, and take the pointer first.
+                ZIndex = Selected ? 1 : 0;
             }
             // Waveforms sample TickOffset/ViewWidth; keep them redrawing on track
             // scroll/resize. Piano-roll viewport props stay out: PartsCanvas already
@@ -199,13 +206,14 @@ namespace OpenUtau.App.Controls {
                 change.Property == TextProperty || 
                 change.Property == FadeInProperty ||
                 change.Property == FadeOutProperty) {
-                InvalidateVisual();
+                Redraw();
             }
         }
 
         public void SetPosition() {
             Canvas.SetLeft(this, Offset.X + part.position * tickWidth);
             Canvas.SetTop(this, Offset.Y + part.trackNo * trackHeight);
+            DrawnSpan = (part.trackNo, part.position, part.End);
         }
 
         public bool TryHitViewport(Point localPoint) {
@@ -227,6 +235,19 @@ namespace OpenUtau.App.Controls {
         public void SetSize() {
             Width = TickWidth * part.Duration;
             Height = trackHeight;
+            DrawnSpan = (part.trackNo, part.position, part.End);
+        }
+
+        /// <summary>The track and ticks the part was last laid out at.</summary>
+        internal (int trackNo, int start, int end) DrawnSpan { get; private set; }
+
+        /// <summary>
+        /// Redraws the part and the parts overlapping it, after the part changes how it looks:
+        /// a part draws the notes of the parts under it where they overlap.
+        /// </summary>
+        internal void Redraw() {
+            InvalidateVisual();
+            partsCanvas.InvalidateOverlapping(DrawnSpan);
         }
 
         public void Refersh() {
@@ -310,6 +331,8 @@ namespace OpenUtau.App.Controls {
                 }
             }
 
+            DrawPartsUnder(context);
+
             double visibleLeft = 0;
             double visibleRight = outerRect.Width;
             if (part != null) {
@@ -342,32 +365,8 @@ namespace OpenUtau.App.Controls {
             if (part == null) {
                 return;
             }
-            if (part is UVoicePart voicePart && voicePart.notes.Count > 0) {
-                // Notes — single pass for tone range; skip lines outside the track viewport.
-                int maxTone = int.MinValue;
-                int minTone = int.MaxValue;
-                foreach (var note in voicePart.notes) {
-                    if (note.tone > maxTone) maxTone = note.tone;
-                    if (note.tone < minTone) minTone = note.tone;
-                }
-                if (maxTone - minTone < 52) {
-                    int additional = (52 - (maxTone - minTone)) / 2;
-                    minTone -= additional;
-                    maxTone += additional;
-                }
-                double leftTickLocal = TickOffset - part.position - 240;
-                double rightTickLocal = TickOffset
-                    + ViewWidth / Math.Max(TickWidth, 0.0001)
-                    - part.position + 240;
-                using var pushedState = context.PushTransform(Matrix.CreateScale(1, trackHeight / (maxTone - minTone)));
-                foreach (var note in voicePart.notes) {
-                    if (note.End < leftTickLocal || note.position > rightTickLocal) {
-                        continue;
-                    }
-                    var start = new Point((int)(note.position * tickWidth), maxTone - note.tone);
-                    var end = new Point((int)(note.End * tickWidth), maxTone - note.tone);
-                    context.DrawLine(notePen, start, end);
-                }
+            if (part is UVoicePart) {
+                DrawNotes(context);
             } else if (part is UWavePart wavePart) {
                 // Waveform
                 try {
@@ -395,6 +394,67 @@ namespace OpenUtau.App.Controls {
                 if (wavePart.fadeout > 0) {
                     context.DrawLine(fadePen, new Point(Width - 1, Height - 2), new Point(FadeOut, 2));
                 }
+            }
+        }
+
+        /// <summary>
+        /// Where the parts under this one overlap it, shows their notes through it, faded, with
+        /// stripes marking the overlap, under this part's own border, name and notes.
+        /// The overlap is shaped like a Lunai part, so a covered edge looks like it ends there.
+        /// </summary>
+        private void DrawPartsUnder(DrawingContext context) {
+            var visible = new Rect(-Bounds.X, 0, ViewWidth, Bounds.Height);
+            foreach (var under in partsCanvas.PartsUnder(this)) {
+                var overlap = Bounds.Intersect(under.Bounds).Translate(-Bounds.Position);
+                if (overlap.Width <= 1 || overlap.Height <= 1 || !overlap.Intersects(visible)) {
+                    continue;
+                }
+                const double inset = 1;
+                const double cornerRadius = 5;
+                var shape = new RoundedRect(
+                    new Rect(overlap.X + inset, overlap.Y + inset,
+                        Math.Max(0, overlap.Width - 2 * inset),
+                        Math.Max(0, overlap.Height - 2 * inset)),
+                    cornerRadius);
+                using var clip = context.PushClip(shape);
+                using (context.PushOpacity(ShowThroughOpacity))
+                using (context.PushTransform(Matrix.CreateTranslation(under.Bounds.Position - Bounds.Position))) {
+                    under.DrawNotes(context);
+                }
+                for (double x = overlap.Left - overlap.Height; x < overlap.Right; x += HatchSpacing) {
+                    context.DrawLine(hatchPen, new Point(x, overlap.Bottom), new Point(x + overlap.Height, overlap.Top));
+                }
+            }
+        }
+
+        private void DrawNotes(DrawingContext context) {
+            if (part is not UVoicePart voicePart || voicePart.notes.Count == 0) {
+                return;
+            }
+            // Notes — single pass for tone range; skip lines outside the track viewport.
+            int maxTone = int.MinValue;
+            int minTone = int.MaxValue;
+            foreach (var note in voicePart.notes) {
+                if (note.tone > maxTone) maxTone = note.tone;
+                if (note.tone < minTone) minTone = note.tone;
+            }
+            if (maxTone - minTone < 52) {
+                int additional = (52 - (maxTone - minTone)) / 2;
+                minTone -= additional;
+                maxTone += additional;
+            }
+            double leftTickLocal = TickOffset - part.position - 240;
+            double rightTickLocal = TickOffset
+                + ViewWidth / Math.Max(TickWidth, 0.0001)
+                - part.position + 240;
+            using var pushedState = context.PushTransform(Matrix.CreateScale(1, trackHeight / (maxTone - minTone)));
+            foreach (var note in voicePart.notes) {
+                if (note.End < leftTickLocal || note.position > rightTickLocal) {
+                    continue;
+                }
+                var start = new Point((int)(note.position * tickWidth), maxTone - note.tone);
+                var end = new Point((int)(note.End * tickWidth), maxTone - note.tone);
+                context.DrawLine(notePen, start, end);
             }
         }
 
@@ -510,7 +570,7 @@ namespace OpenUtau.App.Controls {
             }
 
             if (triggerRender) {
-                InvalidateVisual();
+                Redraw();
             }
         }
 
@@ -527,7 +587,7 @@ namespace OpenUtau.App.Controls {
                     return;
                 }
                 phraseBlocks[i] = phraseBlock with { rendered = rendered };
-                InvalidateVisual();
+                Redraw();
                 return;
             }
         }

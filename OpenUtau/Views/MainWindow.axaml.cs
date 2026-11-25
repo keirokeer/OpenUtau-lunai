@@ -1451,6 +1451,9 @@ namespace OpenUtau.App.Views {
                     } else if (trim) {
                         partEditState = new PartResizeEditState(control, viewModel, partControl.part);
                         Cursor = ViewConstants.cursorSizeWE;
+                    } else if (FindCoveredPartEdge(control, partControl, point.Position, out bool coveredStart) is PartControl covered) {
+                        partEditState = new PartResizeEditState(control, viewModel, covered.part, coveredStart);
+                        Cursor = ViewConstants.cursorSizeWE;
                     } else if (partControl.TryHitViewport(localOnPart)
                         && notesVm != null && notesVm.Part == partControl.part) {
                         partEditState = new PartViewportScrollState(control, viewModel, notesVm, partControl);
@@ -1535,7 +1538,7 @@ namespace OpenUtau.App.Views {
                 bool trim = point.Position.X > partControl.Bounds.Right - ViewConstants.ResizeMargin;
                 if (fadein || fadeout) {
                     Cursor = ViewConstants.cursorHand;
-                } else if (skip || trim) {
+                } else if (skip || trim || FindCoveredPartEdge(control, partControl, point.Position, out _) != null) {
                     Cursor = ViewConstants.cursorSizeWE;
                 } else if (partControl.TryHitViewport(localOnPart)) {
                     Cursor = ViewConstants.cursorHand;
@@ -1545,6 +1548,38 @@ namespace OpenUtau.App.Views {
             } else {
                 Cursor = null;
             }
+        }
+
+        /// <summary>
+        /// The part whose edge is at the point under the part on top there, so the edges of an
+        /// overlapped part can still be dragged. Parts drawn higher up come first.
+        /// </summary>
+        static PartControl? FindCoveredPartEdge(Control canvas, PartControl top, Point point, out bool fromStart) {
+            fromStart = false;
+            if (canvas is not PartsCanvas partsCanvas) {
+                return null;
+            }
+            foreach (var partControl in partsCanvas.PartsInDrawnOrder().Reverse()) {
+                var bounds = partControl.Bounds;
+                // A press on a selected part goes to the selection, as dragging the group, not to the
+                // edge of a part under it that isn't selected.
+                if (top.Selected && !partControl.Selected) {
+                    continue;
+                }
+                if (partControl == top || !partControl.IsVisible
+                    || point.Y < bounds.Top || point.Y >= bounds.Bottom
+                    || point.X < bounds.Left || point.X > bounds.Right) {
+                    continue;
+                }
+                if (point.X < bounds.Left + ViewConstants.ResizeMargin) {
+                    fromStart = true;
+                    return partControl;
+                }
+                if (point.X > bounds.Right - ViewConstants.ResizeMargin) {
+                    return partControl;
+                }
+            }
+            return null;
         }
 
         public void PartsCanvasPointerExited(object sender, PointerEventArgs args) {
