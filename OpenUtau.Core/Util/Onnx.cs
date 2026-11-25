@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using Microsoft.ML.OnnxRuntime;
 using OpenUtau.Core.Util;
 using Serilog;
@@ -22,7 +23,12 @@ namespace OpenUtau.Core {
     }
 
     public class Onnx {
+#if ONNXRUNTIME_CUDA
+        private static bool cudaAvailable = (OS.IsLinux() || OS.IsWindows())
+            && CudaGpuDetector.IsCudaAvailable() && CudaGpuDetector.IsCuDnnAvailable();
+#else
         private static bool cudaAvailable = OS.IsLinux() && CudaGpuDetector.IsCudaAvailable() && CudaGpuDetector.IsCuDnnAvailable();
+#endif
 
         private static readonly Dictionary<int, OrtEpDevice> devices = initializeDevices();
 
@@ -150,10 +156,16 @@ namespace OpenUtau.Core {
 
         public static List<string> getRunnerOptions() {
             if (OS.IsWindows()) {
+#if ONNXRUNTIME_CUDA
+                return cudaAvailable
+                    ? new List<string> { "CPU", "CUDA" }
+                    : new List<string> { "CPU" };
+#else
                 return new List<string> {
                 "CPU",
                 "DirectML"
                 };
+#endif
             } else if (OS.IsMacOS()) {
                 var options = new List<string> { "CPU" };
                 if (IsWebGpuAvailable()) {
@@ -437,9 +449,44 @@ namespace OpenUtau.Core {
             return true;
         }
 
+        /// <summary>
+        /// CUDA EP loads external-data models more reliably from a path than from a byte[].
+        /// Cache the bytes under CachePath so repeated loads reuse the same file.
+        /// </summary>
+        private static string getCachedModelPath(byte[] model) {
+            Directory.CreateDirectory(PathManager.Inst.CachePath);
+            string hash = Convert.ToHexString(SHA256.HashData(model));
+            string modelPath = Path.Combine(PathManager.Inst.CachePath, $"onnx-{hash}.onnx");
+            if (File.Exists(modelPath)) {
+                return modelPath;
+            }
+            string tempPath = $"{modelPath}.{Guid.NewGuid():N}.tmp";
+            try {
+                File.WriteAllBytes(tempPath, model);
+                try {
+                    File.Move(tempPath, modelPath, false);
+                } catch (IOException) when (File.Exists(modelPath)) {
+                }
+            } finally {
+                if (File.Exists(tempPath)) {
+                    File.Delete(tempPath);
+                }
+            }
+            return modelPath;
+        }
+
         public static InferenceSession getInferenceSession(byte[] model, OnnxRunnerChoice runnerChoice = OnnxRunnerChoice.Default) {
             if (runnerChoice == OnnxRunnerChoice.CPU) {
                 return new InferenceSession(model);
+            }
+            // CUDA: load from a cached path (external data / EP quirks with in-memory models).
+            if (getRunner() == "CUDA") {
+                return CreateAcceleratorSession(() => createSession(
+                    () => {
+                        using var options = getOnnxSessionOptions();
+                        return new InferenceSession(getCachedModelPath(model), options);
+                    },
+                    () => new InferenceSession(model)));
             }
             // The usings hold the SessionOptions alive across the native session creation: the
             // binding passes options.Handle as a raw pointer and never looks at options again,

@@ -33,8 +33,10 @@ jobs:
       fail-fast: false
       matrix:
         arch:
-          - { name: win-x64, rid: win-x64, arch: x64, os: win, runs-on: windows-latest }
-          - { name: win-arm64, rid: win-arm64, arch: arm64, os: win, runs-on: windows-latest }
+          - { name: win-x64, rid: win-x64, arch: x64, os: win, runs-on: windows-latest, onnx: DirectML }
+          # Optional CUDA flavor: same publish RID as win-x64, separate Velopack channel / updater rid.
+          - { name: win-x64-cuda, rid: win-x64, arch: x64, os: win, runs-on: windows-latest, onnx: CudaWindows }
+          - { name: win-arm64, rid: win-arm64, arch: arm64, os: win, runs-on: windows-latest, onnx: DirectML }
           # ORT 1.31 ships osx-arm64 only; macos-15-intel breaks native load.
           - { name: osx-arm64, rid: osx-arm64, arch: arm64, os: osx, runs-on: macos-latest }
           - { name: linux-x64, rid: linux-x64, arch: x64, os: linux, runs-on: ubuntu-latest, linuxarch: x86_64 }
@@ -74,11 +76,20 @@ jobs:
         run: dotnet run --project OpenUtau.Test/OpenUtau.Test.csproj
 
       # Build
-      - name: Restore dependencies
+      - name: Restore dependencies (Windows ONNX backend)
+        if: matrix.arch.os == 'win'
+        run: dotnet restore OpenUtau -r ${{ matrix.arch.rid }} -p:OpenUtauOnnxBackend=${{ matrix.arch.onnx }}
+
+      - name: Restore dependencies (non-Windows)
+        if: matrix.arch.os != 'win'
         run: dotnet restore OpenUtau -r ${{ matrix.arch.rid }}
 
-      - name: Publish
-        if: matrix.arch.os != 'osx'
+      - name: Publish (Windows)
+        if: matrix.arch.os == 'win'
+        run: dotnet publish OpenUtau -c Release -r ${{ matrix.arch.rid }} --self-contained true -o bin/${{ matrix.arch.name }} -p:OpenUtauOnnxBackend=${{ matrix.arch.onnx }}
+
+      - name: Publish (Linux)
+        if: matrix.arch.os == 'linux'
         run: dotnet publish OpenUtau -c Release -r ${{ matrix.arch.rid }} --self-contained true -o bin/${{ matrix.arch.name }}
 
       - name: Build (MacOS)
@@ -90,9 +101,9 @@ jobs:
         run: |
           echo '{ "Beta": ${{ inputs.beta }} }' > "bin/${{ matrix.arch.name }}/prefs-default.json"
 
-      # Windows specific
+      # Windows specific (DirectML builds only — CUDA flavor ships Gpu.Windows natives)
       - name: Download DirectML (Windows)
-        if: matrix.arch.os == 'win'
+        if: matrix.arch.os == 'win' && matrix.arch.onnx != 'CudaWindows'
         shell: cmd
         run: |
           curl -L https://www.nuget.org/api/v2/package/Microsoft.AI.DirectML/1.15.4 -o Microsoft.AI.DirectML.nupkg
@@ -126,9 +137,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = 'Stop'
+          # Publish RID (win-x64) vs release/updater channel name (win-x64 or win-x64-cuda).
           $rid = '${{ matrix.arch.rid }}'
+          $channelBase = '${{ matrix.arch.name }}'
           $arch = '${{ matrix.arch.arch }}'
-          $channel = if ('${{ inputs.beta }}' -eq 'true') { "$rid-beta" } else { $rid }
+          $channel = if ('${{ inputs.beta }}' -eq 'true') { "$channelBase-beta" } else { $channelBase }
           $vcredist = "vcredist143-$arch"
           $rawVersion = '${{ inputs.version }}'.Trim().TrimStart('v', 'V')
           # Velopack requires SemVer2 with exactly 3 numeric parts (not 0.0.0.0 / 1.2.3.4).
@@ -154,7 +167,8 @@ jobs:
           }
           Write-Host "Input version: $rawVersion"
           Write-Host "Velopack packVersion: $packVersion"
-          $outDir = "Releases/$rid"
+          Write-Host "Velopack channel: $channel (publish rid: $rid)"
+          $outDir = "Releases/$channelBase"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
           $notesFile = Join-Path $PWD "velopack-release-notes.md"
@@ -228,8 +242,8 @@ jobs:
           $portable = Get-ChildItem $outDir -Filter '*Portable*.zip' | Select-Object -First 1
           if (-not $portable) { throw "Velopack Portable.zip not found in $outDir" }
           # Stable download names; keep Releases/ for nupkg + feed metadata only (no duplicates).
-          Copy-Item $setup.FullName "OpenUtau-Lunai-$rid-Setup.exe" -Force
-          Copy-Item $portable.FullName "OpenUtau-Lunai-$rid-Portable.zip" -Force
+          Copy-Item $setup.FullName "OpenUtau-Lunai-$channelBase-Setup.exe" -Force
+          Copy-Item $portable.FullName "OpenUtau-Lunai-$channelBase-Portable.zip" -Force
           Remove-Item $setup.FullName -Force
           Remove-Item $portable.FullName -Force
           # assets.*.json still lists Setup/Portable by Velopack names; rewrite to match what we ship in Releases/.
@@ -291,7 +305,7 @@ jobs:
             OpenUtau-Lunai-${{ matrix.arch.name }}.tar.gz
             OpenUtau-Lunai-*.AppImage
             bin/${{ matrix.arch.name }}/*.AppImage
-            Releases/${{ matrix.arch.rid }}/*
+            Releases/${{ matrix.arch.name }}/*
           if-no-files-found: warn
 
       # Create / update GitHub Release with this arch's files
@@ -311,14 +325,16 @@ jobs:
             OpenUtau-Lunai-${{ matrix.arch.name }}.tar.gz
             OpenUtau-Lunai-*.AppImage
             bin/${{ matrix.arch.name }}/*.AppImage
-            Releases/${{ matrix.arch.rid }}/*
+            Releases/${{ matrix.arch.name }}/*
           body: |
             ### Download for your OS:
 
             **Windows (Velopack — recommended)**  
-            [Setup 64-bit](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-x64-Setup.exe)  
+            [Setup 64-bit (DirectML)](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-x64-Setup.exe)  
+            [Setup 64-bit (CUDA)](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-x64-cuda-Setup.exe)  
             [Setup ARM64](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-arm64-Setup.exe)  
-            [Portable ZIP (self-updating) 64-bit](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-x64-Portable.zip)  
+            [Portable ZIP (self-updating) 64-bit DirectML](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-x64-Portable.zip)  
+            [Portable ZIP (self-updating) 64-bit CUDA](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-x64-cuda-Portable.zip)  
             [Portable ZIP (self-updating) ARM64](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-arm64-Portable.zip)
 
             **Migrating from older NSIS installs:** install the new Setup once. After that, use Help → Check for Update inside the app.

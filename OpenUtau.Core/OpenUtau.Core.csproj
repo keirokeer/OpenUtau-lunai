@@ -66,6 +66,13 @@
   <ItemGroup Condition="'$(OpenUtauOnnxBackend)' == 'Cuda'">
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu.Linux" Version="1.23.2" />
   </ItemGroup>
+  <!-- Windows CUDA flavor (optional release artifact). Separate from Linux Cuda and default DirectML. -->
+  <PropertyGroup Condition="'$(OpenUtauOnnxBackend)' == 'CudaWindows'">
+    <DefineConstants>$(DefineConstants);ONNXRUNTIME_CUDA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OpenUtauOnnxBackend)' == 'CudaWindows'">
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu.Windows" Version="1.23.2" />
+  </ItemGroup>
   <!-- macOS Cpu backend: WebGPU plugin EP (needs ORT 1.31). Other Cpu targets keep 1.23.2. -->
   <PropertyGroup>
     <OpenUtauOnnxUseWebGpu Condition="'$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('osx'))">true</OpenUtauOnnxUseWebGpu>
