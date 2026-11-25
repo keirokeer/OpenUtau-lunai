@@ -183,7 +183,8 @@
   <Style Selector="ComboBox.workspacePanelCombo /template/ Border#PopupBorder">
     <Setter Property="Background" Value="{DynamicResource TrackBackgroundAltBrush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource MutedIconBrush}"/>
-    <Setter Property="Padding" Value="0"/>
+    <!-- Equal inset on all sides for list pills (scrollbar position left as before). -->
+    <Setter Property="Padding" Value="4"/>
     <Setter Property="Margin" Value="0"/>
     <Setter Property="BorderThickness" Value="1"/>
   </Style>
@@ -248,7 +249,7 @@
         <Border x:Name="HoverFill"
                 Background="Transparent"
                 CornerRadius="6"
-                Margin="4,1"
+                Margin="0,1"
                 HorizontalAlignment="Stretch"
                 VerticalAlignment="Stretch">
           <ContentPresenter x:Name="PART_ContentPresenter"

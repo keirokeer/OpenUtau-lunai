@@ -7,9 +7,16 @@
       <!-- Match singer flyout / modern iOS-style overlays (rounded chrome + inset pill items). -->
       <CornerRadius x:Key="OverlayCornerRadius">6</CornerRadius>
       <x:Double x:Key="MenuFlyoutThemeMinHeight">20</x:Double>
-      <Thickness x:Key="MenuFlyoutScrollerMargin">0,2</Thickness>
+      <!-- Fluent templates ignore MenuFlyoutPresenter.Padding: File menu uses
+           FlyoutBorderThemePadding, nested MenuItem popups use MenuFlyoutPresenterThemePadding,
+           and ItemsPresenter uses MenuFlyoutScrollerMargin. Keep those equal so File/Edit
+           and Lyrics-style submenus match ContextMenu inset. -->
+      <Thickness x:Key="FlyoutBorderThemePadding">4</Thickness>
+      <Thickness x:Key="MenuFlyoutPresenterThemePadding">4</Thickness>
+      <Thickness x:Key="MenuFlyoutScrollerMargin">0</Thickness>
       <Thickness x:Key="MenuFlyoutSeparatorThemePadding">8,0</Thickness>
-      <Thickness x:Key="ComboBoxDropdownContentMargin">4,2</Thickness>
+      <!-- 0: list inset comes from PopupBorder Padding (equal on all sides). -->
+      <Thickness x:Key="ComboBoxDropdownContentMargin">0</Thickness>
     </Style.Resources>
   </Style>
   <!-- Popups are separate top-levels in Avalonia and do not inherit Window.FontFamily. -->
@@ -42,12 +49,13 @@
     <Setter Property="Padding" Value="8,2,8,2"/>
   </Style>
   <!-- Inset rounded selection pills (same language as singer tiles). -->
+  <!-- Pill inset = container Padding only; keep a 1px vertical gap between rows. -->
   <Style Selector="ContextMenu MenuItem /template/ Border#PART_LayoutRoot,
                    MenuFlyoutPresenter MenuItem /template/ Border#PART_LayoutRoot,
                    MenuItem MenuItem /template/ Border#PART_LayoutRoot,
                    Popup MenuItem /template/ Border#PART_LayoutRoot">
     <Setter Property="CornerRadius" Value="6"/>
-    <Setter Property="Margin" Value="4,1"/>
+    <Setter Property="Margin" Value="0,1"/>
   </Style>
   <Style Selector="ContextMenu MenuItem:selected /template/ Border#PART_LayoutRoot,
                    ContextMenu MenuItem:pointerover /template/ Border#PART_LayoutRoot,
@@ -480,7 +488,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource MenuFlyoutPresenterBorderBrush}" />
     <Setter Property="CornerRadius" Value="{DynamicResource OverlayCornerRadius}" />
     <Setter Property="ClipToBounds" Value="True" />
-    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="Padding" Value="4" />
   </Style>
   <Style Selector="ComboBox:dropdownopen /template/ Border#PopupBorder">
     <Setter Property="BorderBrush" Value="{DynamicResource MenuFlyoutPresenterBorderBrush}" />
@@ -503,7 +511,8 @@
   </Style>
   <Style Selector="ComboBox:not(.workspacePanelCombo) ComboBoxItem /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Margin" Value="4,1" />
+    <!-- Vertical gap only; outer inset = PopupBorder Padding 4. -->
+    <Setter Property="Margin" Value="0,1" />
   </Style>
 
   <Style Selector="ListBoxItem">
