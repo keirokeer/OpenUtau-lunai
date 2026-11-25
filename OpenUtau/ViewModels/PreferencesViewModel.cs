@@ -341,6 +341,7 @@ namespace OpenUtau.App.ViewModels {
         public ObservableCollection<ShortcutItemViewModel> FilteredShortcuts { get; } = new ObservableCollection<ShortcutItemViewModel>();
         [Reactive] public partial string ShortcutSearchText { get; set; } = string.Empty;
         public ReactiveCommand<ShortcutItemViewModel, RxVoid> ListenForShortcutCommand { get; }
+        bool uiScaleGestureActive;
 
         public PreferencesViewModel() {
             ListenForShortcutCommand = ReactiveCommand.Create<ShortcutItemViewModel>(ListenForShortcut);
@@ -644,7 +645,7 @@ namespace OpenUtau.App.ViewModels {
             RefreshDiffSingerPitchSourceOptions();
             SkipRenderingMutedTracks = Preferences.Default.SkipRenderingMutedTracks;
             ThemeName = Preferences.Default.ThemeName;
-            UiScale = Preferences.Default.UiScale;
+            UiScale = SnapUiScale(Preferences.Default.UiScale);
             UiFontPath = Preferences.Default.UiFontPath;
             UiFontFamily = Preferences.Default.UiFontFamily;
             UseUiFontForNotes = Preferences.Default.UseUiFontForNotes;
@@ -877,10 +878,16 @@ namespace OpenUtau.App.ViewModels {
             this.WhenAnyValue(vm => vm.UiScale)
                 .Skip(1)
                 .Subscribe(scale => {
-                    scale = Math.Round(scale, 2);
-                    Preferences.Default.UiScale = scale;
-                    Preferences.Save();
-                    App.SetUiScale(scale);
+                    scale = SnapUiScale(scale);
+                    if (Math.Abs(UiScale - scale) > 0.0001) {
+                        UiScale = scale;
+                        return;
+                    }
+                    // While the slider is dragged, only update the label — apply on release.
+                    if (uiScaleGestureActive) {
+                        return;
+                    }
+                    CommitUiScale(scale);
                 });
             this.WhenAnyValue(vm => vm.UiFontPath)
                 .Skip(1)
@@ -1427,16 +1434,42 @@ namespace OpenUtau.App.ViewModels {
             this.RaisePropertyChanged(nameof(SetParamPath));
         }
 
-        public void DecreaseUiScale() {
-            UiScale = Math.Max(0.75, Math.Round(UiScale - 0.05, 2));
-        }
-
-        public void IncreaseUiScale() {
-            UiScale = Math.Min(2.0, Math.Round(UiScale + 0.05, 2));
-        }
-
         public void ResetUiScale() {
+            uiScaleGestureActive = false;
             UiScale = 1.0;
+            CommitUiScale(1.0);
+        }
+
+        /// <summary>Defer applying UI scale until the slider thumb is released.</summary>
+        public void BeginUiScaleGesture() {
+            uiScaleGestureActive = true;
+        }
+
+        public void EndUiScaleGesture() {
+            if (!uiScaleGestureActive) {
+                return;
+            }
+            uiScaleGestureActive = false;
+            CommitUiScale(SnapUiScale(UiScale));
+        }
+
+        void CommitUiScale(double scale) {
+            scale = SnapUiScale(scale);
+            if (Math.Abs(UiScale - scale) > 0.0001) {
+                UiScale = scale;
+            }
+            bool prefsChanged = Math.Abs(Preferences.Default.UiScale - scale) > 0.0001;
+            Preferences.Default.UiScale = scale;
+            if (prefsChanged) {
+                Preferences.Save();
+            }
+            App.SetUiScale(scale);
+        }
+
+        /// <summary>Snap UI scale to 5% steps in [0.75, 2.0] (75% … 200%).</summary>
+        public static double SnapUiScale(double scale) {
+            scale = Math.Clamp(scale, 0.75, 2.0);
+            return Math.Round(scale / 0.05) * 0.05;
         }
 
         public void SetUiFontPath(string path) {

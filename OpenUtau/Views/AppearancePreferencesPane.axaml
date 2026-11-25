@@ -150,19 +150,17 @@
 
                        Text="{DynamicResource prefs.appearance.uiscale}"/>
 
-            <Grid Classes="prefRow" ColumnDefinitions="Auto,60,Auto,*,Auto" Margin="0,4,0,0">
+            <Grid Classes="prefSliderRow" ColumnDefinitions="44,8,*,8,Auto">
 
-              <Button Grid.Column="0" Classes="workspacePanelButton" Content="-" Width="32"
+              <TextBlock Grid.Column="0" VerticalAlignment="Center"
 
-                      HorizontalContentAlignment="Center" Command="{Binding DecreaseUiScale}"/>
+                         Text="{Binding UiScale, StringFormat={}{0:P0}}"/>
 
-              <TextBlock Grid.Column="1" Text="{Binding UiScale, StringFormat={}{0:P0}}"
+              <Slider x:Name="UiScaleSlider" Grid.Column="2" VerticalAlignment="Center" Classes="fader"
 
-                         TextAlignment="Center" VerticalAlignment="Center"/>
+                      Minimum="0.75" Maximum="2.0" TickFrequency="0.05" IsSnapToTickEnabled="True"
 
-              <Button Grid.Column="2" Classes="workspacePanelButton" Content="+" Width="32"
-
-                      HorizontalContentAlignment="Center" Command="{Binding IncreaseUiScale}"/>
+                      Value="{Binding UiScale}"/>
 
               <Button Grid.Column="4" Classes="workspacePanelButton" Content="100%" MinWidth="60"
 
@@ -209,6 +207,14 @@
               <TextBlock Text="{DynamicResource prefs.appearance.customfont.notes}"/>
 
               <ToggleSwitch IsChecked="{Binding UseUiFontForNotes}"/>
+
+            </Grid>
+
+            <Grid Classes="prefRow" ColumnDefinitions="*,Auto">
+
+              <TextBlock Text="{DynamicResource prefs.appearance.reduceanimations}"/>
+
+              <ToggleSwitch IsChecked="{Binding ReduceAnimations}"/>
 
             </Grid>
 
@@ -472,14 +478,6 @@
             </Grid>
 
             -->
-
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto">
-
-              <TextBlock Text="{DynamicResource prefs.appearance.reduceanimations}"/>
-
-              <ToggleSwitch IsChecked="{Binding ReduceAnimations}"/>
-
-            </Grid>
 
           </StackPanel>
 

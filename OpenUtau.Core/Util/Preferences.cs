@@ -210,9 +210,9 @@ namespace OpenUtau.Core.Util {
                     Default.PlaybackPitchFollowVerticalPosition = Math.Clamp(Default.PlaybackPitchFollowVerticalPosition, 0.15, 0.85);
                     Default.PlaybackPitchFollowFrameSmoothing = Math.Clamp(Default.PlaybackPitchFollowFrameSmoothing, 0.05, 1);
                     Default.AppearancePanelWidth = Math.Clamp(Default.AppearancePanelWidth, 300, 450);
-                    if (Default.UiScale < 0.75 || Default.UiScale > 2.0) {
-                        Default.UiScale = 1.0;
-                    }
+                    // Snap to 5% steps in [0.75, 2.0] (same as PreferencesViewModel.SnapUiScale).
+                    Default.UiScale = Math.Clamp(Default.UiScale, 0.75, 2.0);
+                    Default.UiScale = Math.Round(Default.UiScale / 0.05) * 0.05;
                     ClampVoiceColorCurveMax();
                     Default.ThemeEditorPanelWidth = Math.Clamp(Default.ThemeEditorPanelWidth, 300, 450);
                     Default.NotePropertiesPanelWidth = Math.Clamp(Default.NotePropertiesPanelWidth, 350, 450);

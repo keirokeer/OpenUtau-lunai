@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -17,6 +18,7 @@ namespace OpenUtau.App.Views {
 
         public AppearancePreferencesPane() {
             InitializeComponent();
+            WireUiScaleSlider(UiScaleSlider);
             AttachedToVisualTree += (_, _) => {
                 ClosePanelButton.IsVisible = IsHostedInPianoRollDock();
                 ScheduleApplyScrollStyle();
@@ -26,6 +28,27 @@ namespace OpenUtau.App.Views {
             };
             MessageBus.Current.Listen<ScrollbarsStyleChangedEvent>()
                 .Subscribe(_ => ScheduleApplyScrollStyle());
+        }
+
+        void WireUiScaleSlider(Slider? slider) {
+            if (slider == null) {
+                return;
+            }
+            slider.AddHandler(InputElement.PointerPressedEvent, (_, _) => {
+                if (DataContext is PreferencesViewModel vm) {
+                    vm.BeginUiScaleGesture();
+                }
+            }, RoutingStrategies.Tunnel);
+            slider.AddHandler(InputElement.PointerReleasedEvent, (_, _) => {
+                if (DataContext is PreferencesViewModel vm) {
+                    vm.EndUiScaleGesture();
+                }
+            }, RoutingStrategies.Tunnel);
+            slider.AddHandler(InputElement.PointerCaptureLostEvent, (_, _) => {
+                if (DataContext is PreferencesViewModel vm) {
+                    vm.EndUiScaleGesture();
+                }
+            }, RoutingStrategies.Tunnel);
         }
 
         void ScheduleApplyScrollStyle() {
