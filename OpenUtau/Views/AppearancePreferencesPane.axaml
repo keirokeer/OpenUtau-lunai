@@ -148,6 +148,30 @@
 
             <TextBlock Classes="prefSubgroupTitle"
 
+                       Text="{DynamicResource prefs.appearance.uiscale}"/>
+
+            <Grid Classes="prefRow" ColumnDefinitions="Auto,60,Auto,*,Auto" Margin="0,4,0,0">
+
+              <Button Grid.Column="0" Classes="workspacePanelButton" Content="-" Width="32"
+
+                      HorizontalContentAlignment="Center" Command="{Binding DecreaseUiScale}"/>
+
+              <TextBlock Grid.Column="1" Text="{Binding UiScale, StringFormat={}{0:P0}}"
+
+                         TextAlignment="Center" VerticalAlignment="Center"/>
+
+              <Button Grid.Column="2" Classes="workspacePanelButton" Content="+" Width="32"
+
+                      HorizontalContentAlignment="Center" Command="{Binding IncreaseUiScale}"/>
+
+              <Button Grid.Column="4" Classes="workspacePanelButton" Content="100%" MinWidth="60"
+
+                      HorizontalContentAlignment="Center" Command="{Binding ResetUiScale}"/>
+
+            </Grid>
+
+            <TextBlock Classes="prefSubgroupTitle"
+
                        Text="{DynamicResource prefs.appearance.customfont}"/>
 
             <Grid Classes="prefRow" ColumnDefinitions="*,Auto,Auto">
