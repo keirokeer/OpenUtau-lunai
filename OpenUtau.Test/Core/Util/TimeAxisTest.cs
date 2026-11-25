@@ -37,6 +37,27 @@ namespace OpenUtau.Core {
         }
 
         [Fact]
+        public void SampleMsToTickPosMatchesMsPosToTickPos() {
+            var timeAxis = new TimeAxis();
+            var project = new UProject();
+            project.timeSignatures.Add(new UTimeSignature(5, 3, 8));
+            project.timeSignatures.Add(new UTimeSignature(11, 4, 4));
+            project.tempos.Add(new UTempo(4800, 75));
+            project.tempos.Add(new UTempo(9600, 90));
+            project.tempos.Add(new UTempo(18000, 60));
+            timeAxis.BuildSegments(project);
+
+            const double startMs = 100;
+            const double stepMs = 10;
+            const int length = 4000;
+            var sampled = new int[length];
+            timeAxis.SampleMsToTickPos(startMs, stepMs, sampled);
+            for (int i = 0; i < length; i++) {
+                Assert.Equal(timeAxis.MsPosToTickPos(startMs + i * stepMs), sampled[i]);
+            }
+        }
+
+        [Fact]
         public void ConvertBarBeatTest() {
             var timeAxis = new TimeAxis();
             var project = new UProject();

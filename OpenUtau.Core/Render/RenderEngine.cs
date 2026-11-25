@@ -379,9 +379,18 @@ namespace OpenUtau.Core.Render {
                 tupleArray = OrderForPreRender(tupleArray);
             }
             var progress = new Progress(tupleArray.Sum(t => t.phrase.phones.Length));
-            foreach (var tuple in tupleArray) {
+            // Small parallel degree: Classic/multi-phrase prerender; DiffSinger still
+            // serializes on LifecycleLock/DML, but Classic phrases overlap usefully.
+            int maxParallel = Math.Clamp(Preferences.Default.NumRenderThreads, 1, 2);
+            Parallel.ForEach(
+                tupleArray,
+                new ParallelOptions {
+                    MaxDegreeOfParallelism = maxParallel,
+                    CancellationToken = cancellation.Token,
+                },
+                tuple => {
                 if (cancellation.IsCancellationRequested) {
-                    break;
+                    return;
                 }
                 var phrase = tuple.phrase;
                 var request = tuple.request;
@@ -391,12 +400,12 @@ namespace OpenUtau.Core.Render {
                 if (planner.TryGetPhrasePcm(request.part, phrase.hash, out _)) {
                     progress.Complete(phrase.phones.Length, string.Empty);
                     DocManager.Inst.ExecuteCmd(new PhraseRenderStateNotification(request.part, phrase, true));
-                    if (++request.completedPhrases == request.phrases.Length) {
+                    if (Interlocked.Increment(ref request.completedPhrases) == request.phrases.Length) {
                         planner.MarkPartComplete(request.part, request.phrases.Select(p => p.hash));
                         request.part.SetRenderMixComplete(true);
                         DocManager.Inst.ExecuteCmd(new PartRenderedNotification(request.part));
                     }
-                    continue;
+                    return;
                 }
                 bool realCurvesPublished = false;
                 var renderEvents = phrase.renderer.SupportsRealCurve
@@ -417,7 +426,7 @@ namespace OpenUtau.Core.Render {
                     task.Wait();
                     if (cancellation.IsCancellationRequested) {
                         PhraseWaveformCache.ClearRendering(phrase.hash);
-                        break;
+                        return;
                     }
                     result = task.Result;
                     planner.RegisterPcm(request.part, phrase.hash, tuple.offsetMs, tuple.estimatedLengthMs, 1, result.samples);
@@ -429,7 +438,7 @@ namespace OpenUtau.Core.Render {
                         taskA.Wait();
                         if (cancellation.IsCancellationRequested) {
                             PhraseWaveformCache.ClearRendering(phrase.hash);
-                            break;
+                            return;
                         }
                         float[] samplesA = taskA.Result.samples;
 
@@ -440,7 +449,7 @@ namespace OpenUtau.Core.Render {
                         taskB.Wait();
                         if (cancellation.IsCancellationRequested) {
                             PhraseWaveformCache.ClearRendering(phrase.hash);
-                            break;
+                            return;
                         }
                         float[] samplesB = taskB.Result.samples;
 
@@ -492,12 +501,12 @@ namespace OpenUtau.Core.Render {
                 if (!realCurvesPublished) {
                     PublishRealCurveUpdates(request.part, phrase);
                 }
-                if (++request.completedPhrases == request.phrases.Length) {
+                if (Interlocked.Increment(ref request.completedPhrases) == request.phrases.Length) {
                     planner.MarkPartComplete(request.part, request.phrases.Select(p => p.hash));
                     request.part.SetRenderMixComplete(true);
                     DocManager.Inst.ExecuteCmd(new PartRenderedNotification(request.part));
                 }
-            }
+            });
             progress.Clear();
             // Immediate final refresh once the pass is done.
             DocManager.Inst.ExecuteCmd(new WaveformReadyNotification());
