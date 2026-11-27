@@ -2131,8 +2131,25 @@ namespace OpenUtau.App.Controls {
                     var note = phoneme.Parent;
                     var index = phoneme.index;
                     if (hitInfo.hitPosition) {
-                        editState = new PhonemeMoveState(
-                            control, ViewModel, this, note.Extends ?? note, phoneme, index);
+                        var notesVm = ViewModel.NotesViewModel;
+                        var leading = note.Extends ?? note;
+                        bool hitInSelection = notesVm.Selection.Any(n => (n.Extends ?? n) == leading);
+                        var track = notesVm.Part != null
+                            ? notesVm.Project.tracks[notesVm.Part.trackNo]
+                            : null;
+                        bool shiftBatch = (args.KeyModifiers & KeyModifiers.Shift) == KeyModifiers.Shift
+                            && hitInSelection
+                            && track?.Singer?.SingerType == USingerType.DiffSinger;
+                        if (shiftBatch && notesVm.Part != null && track != null) {
+                            var consonants = PhonemeBatchConsonantMoveState.CollectConsonants(
+                                notesVm.Part, track, notesVm.Selection);
+                            editState = consonants.Count > 0
+                                ? new PhonemeBatchConsonantMoveState(control, ViewModel, this, consonants)
+                                : new PhonemeMoveState(control, ViewModel, this, leading, phoneme, index);
+                        } else {
+                            editState = new PhonemeMoveState(
+                                control, ViewModel, this, leading, phoneme, index);
+                        }
                     } else if (hitInfo.hitPreutter) {
                         editState = new PhonemeChangePreutterState(
                             control, ViewModel, this, note.Extends ?? note, phoneme, index);

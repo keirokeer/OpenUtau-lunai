@@ -177,6 +177,35 @@ namespace OpenUtau.Core.DiffSinger
             return phonemeTokens != null && phonemeTokens.ContainsKey(symbol);
         }
 
+        /// <summary>
+        /// True when the phone is a vowel (or SP/AP). Glides count as non-vowels.
+        /// Accepts optional lang-prefixed forms like "en/aa".
+        /// </summary>
+        public bool IsVowelPhone(string phone) {
+            if (string.IsNullOrEmpty(phone) || g2p == null) {
+                return false;
+            }
+            if (IsVowelPhoneSymbol(phone)) {
+                return true;
+            }
+            int slash = phone.IndexOf('/');
+            if (slash >= 0 && slash < phone.Length - 1) {
+                return IsVowelPhoneSymbol(phone.Substring(slash + 1));
+            }
+            var langCode = GetLangCode();
+            if (!string.IsNullOrEmpty(langCode)) {
+                return IsVowelPhoneSymbol(langCode + "/" + phone);
+            }
+            return false;
+        }
+
+        bool IsVowelPhoneSymbol(string symbol) {
+            if (symbol == "SP" || symbol == "AP") {
+                return true;
+            }
+            return g2p.IsVowel(symbol);
+        }
+
         //Check if the phoneme is supported. If unsupported, return an empty string.
         //And apply language prefix to phoneme
         string ValidatePhoneme(string phoneme){

@@ -1551,6 +1551,108 @@ namespace OpenUtau.App.Views {
         }
     }
 
+    /// <summary>
+    /// DiffSinger: Shift+drag moves every non-vowel phoneme on all selected notes by the same tick delta.
+    /// </summary>
+    class PhonemeBatchConsonantMoveState : NoteEditState {
+        readonly List<(UNote leading, UPhoneme phoneme, int index, int startOffset)> targets = new();
+        protected override string? commandNameKey => "command.phoneme.edit";
+
+        public PhonemeBatchConsonantMoveState(
+            Control control,
+            PianoRollViewModel vm,
+            IValueTip valueTip,
+            IEnumerable<(UNote leading, UPhoneme phoneme, int index)> consonants)
+            : base(control, vm, valueTip) {
+            foreach (var (leading, phoneme, index) in consonants) {
+                targets.Add((leading, phoneme, index, 0));
+            }
+        }
+
+        public override void Begin(IPointer pointer, Point point) {
+            base.Begin(pointer, point);
+            for (int i = 0; i < targets.Count; i++) {
+                var t = targets[i];
+                targets[i] = (t.leading, t.phoneme, t.index, t.leading.GetPhonemeOverride(t.index).offset ?? 0);
+            }
+        }
+
+        public override void Update(IPointer pointer, Point point) {
+            var notesVm = vm.NotesViewModel;
+            if (notesVm.Part == null || targets.Count == 0) {
+                return;
+            }
+            int delta = notesVm.PointToTick(point) - notesVm.PointToTick(startPoint);
+            int partPos = notesVm.Part.position;
+            var project = notesVm.Project;
+            double tipMs = 0;
+            for (int i = 0; i < targets.Count; i++) {
+                var t = targets[i];
+                int offset = t.startOffset + delta;
+                DocManager.Inst.ExecuteCmd(new PhonemeOffsetCommand(
+                    notesVm.Part, t.leading, t.index, offset));
+                if (i == 0) {
+                    tipMs = project.timeAxis.TickPosToMsPos(t.phoneme.position + offset + partPos) - t.phoneme.PositionMs;
+                }
+            }
+            valueTip.UpdateValueTip($"{targets.Count} · {tipMs:0.0}ms");
+        }
+
+        /// <summary>
+        /// Collect non-vowel phonemes on every selected note's leading group.
+        /// </summary>
+        public static List<(UNote leading, UPhoneme phoneme, int index)> CollectConsonants(
+            UVoicePart part,
+            UTrack track,
+            IEnumerable<UNote> selectedNotes) {
+            var leadings = selectedNotes
+                .Select(n => n.Extends ?? n)
+                .Distinct()
+                .ToHashSet();
+            var result = new List<(UNote, UPhoneme, int)>();
+            if (leadings.Count == 0) {
+                return result;
+            }
+
+            var byLeading = new Dictionary<UNote, List<UPhoneme>>();
+            foreach (var phoneme in part.phonemes) {
+                var parent = phoneme.Parent;
+                if (parent == null) {
+                    continue;
+                }
+                var leading = parent.Extends ?? parent;
+                if (!leadings.Contains(leading)) {
+                    continue;
+                }
+                if (!byLeading.TryGetValue(leading, out var list)) {
+                    list = new List<UPhoneme>();
+                    byLeading[leading] = list;
+                }
+                list.Add(phoneme);
+            }
+
+            var dsPhonemizer = track.Phonemizer as Core.DiffSinger.DiffSingerBasePhonemizer;
+            foreach (var (leading, list) in byLeading) {
+                UPhoneme? fallbackVowel = null;
+                if (dsPhonemizer == null && list.Count > 0) {
+                    fallbackVowel = list
+                        .OrderBy(p => Math.Abs(p.position - leading.position))
+                        .First();
+                }
+                foreach (var phoneme in list) {
+                    bool isVowel = dsPhonemizer != null
+                        ? dsPhonemizer.IsVowelPhone(phoneme.phoneme ?? phoneme.rawPhoneme)
+                        : ReferenceEquals(phoneme, fallbackVowel);
+                    if (isVowel) {
+                        continue;
+                    }
+                    result.Add((leading, phoneme, phoneme.index));
+                }
+            }
+            return result;
+        }
+    }
+
     class PhonemeChangePreutterState : NoteEditState {
         public readonly UNote leadingNote;
         public readonly UPhoneme phoneme;
