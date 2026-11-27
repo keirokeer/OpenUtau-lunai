@@ -123,6 +123,7 @@ namespace OpenUtau.App.Views {
                     pvm.RaisePropertyChanged(nameof(pvm.ShowPlayPosHighlight));
                     notesVm?.RefreshPlaybackHighlightVisibility();
                     viewModel.TracksViewModel.RefreshPlaybackHighlightVisibility();
+                    trackHeaderCanvas?.UpdatePlaybackLevels();
                     notesVm?.SmoothScrollStepFallback();
                     notesVm?.PitchFollowAnimationStepFallback();
                 });

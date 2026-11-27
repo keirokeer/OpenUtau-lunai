@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading;
 
 namespace OpenUtau.Core.SignalChain {
     public class Fader : ISignalSource {
@@ -9,6 +10,7 @@ namespace OpenUtau.Core.SignalChain {
         private float scale = 1;
         private float scaleTarget = 1;
         private float[] scaleBuffer;
+        private float peak;
 
         public Fader(ISignalSource source) {
             this.source = source;
@@ -26,6 +28,13 @@ namespace OpenUtau.Core.SignalChain {
 
         public void SetScaleToTarget() {
             scale = scaleTarget;
+        }
+
+        /// <summary>
+        /// Returns the max abs sample mixed since the last call and resets the accumulator.
+        /// </summary>
+        public float ConsumePeak() {
+            return Interlocked.Exchange(ref peak, 0f);
         }
 
         public bool IsReady(int position, int count) {
@@ -50,14 +59,28 @@ namespace OpenUtau.Core.SignalChain {
             // Mute/solo jumps use a faster ramp (~5–6 ms) so unmute feels snappy
             // without the click of SetScaleToTarget.
             float step = Math.Abs(scaleTarget - scale) > 0.3f ? 0.002f : 0.0005f;
+            float blockPeak = 0;
             for (int i = 0; i < count; ++i) {
                 if (scaleTarget > scale) {
                     scale = Math.Min(scaleTarget, scale + step);
                 } else if (scaleTarget < scale) {
                     scale = Math.Max(scaleTarget, scale - step);
                 }
-                buffer[index + i] += scaleBuffer[i] * scale * (i % 2 == 0 ? volumeLeft : volumeRight);
+                float sample = scaleBuffer[i] * scale * (i % 2 == 0 ? volumeLeft : volumeRight);
+                buffer[index + i] += sample;
+                float abs = Math.Abs(sample);
+                if (abs > blockPeak) {
+                    blockPeak = abs;
+                }
             }
+            // Keep the louder of the unread peak and this block (UI may poll slower than Mix).
+            float current;
+            do {
+                current = peak;
+                if (blockPeak <= current) {
+                    break;
+                }
+            } while (Interlocked.CompareExchange(ref peak, blockPeak, current) != current);
             return ret;
         }
     }

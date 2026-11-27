@@ -463,7 +463,7 @@
           </Canvas>
           <Border Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" IsHitTestVisible="False"
                   Background="{DynamicResource WorkspaceCanvasBrush}"/>
-          <c:TrackHeaderCanvas Grid.Row="1" Grid.Column="0" ClipToBounds="True" Background="Transparent"
+          <c:TrackHeaderCanvas x:Name="trackHeaderCanvas" Grid.Row="1" Grid.Column="0" ClipToBounds="True" Background="Transparent"
                               DataContext="{Binding TracksViewModel}"
                               TrackHeight="{Binding TrackHeight}"
                               TrackOffset="{Binding TrackOffset}"

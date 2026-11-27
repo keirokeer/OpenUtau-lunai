@@ -43,6 +43,8 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool Mute { get; set; }
         [Reactive] public partial bool Muted { get; set; }
         [Reactive] public partial bool Solo { get; set; }
+        /// <summary>0…1 post-fader playback level for the track-number stripe meter.</summary>
+        [Reactive] public partial double PlaybackLevel { get; set; }
         [Reactive] public partial bool IsSelected { get; set; }
         [Reactive] public partial bool IsOpenInPianoRoll { get; set; }
         [Reactive] public partial Bitmap? Avatar { get; set; }
@@ -217,6 +219,21 @@ namespace OpenUtau.App.ViewModels {
             HeaderBackgroundBrush = IsOpenInPianoRoll
                 ? ThemeManager.TrackBackgroundAltBrush
                 : ThemeManager.WorkspaceCardBrush;
+        }
+
+        /// <summary>
+        /// Poll post-fader peak and decay the stripe meter toward silence.
+        /// </summary>
+        public void UpdatePlaybackLevel() {
+            double next = PlaybackLevel * 0.85;
+            if (PlaybackManager.Inst.TryGetTrackPeak(track.TrackNo, out float peak)) {
+                next = Math.Max(next, Math.Min(1.0, peak));
+            } else {
+                next = 0;
+            }
+            if (Math.Abs(next - PlaybackLevel) > 0.002 || (PlaybackLevel > 0 && next == 0)) {
+                PlaybackLevel = next;
+            }
         }
 
         public void ToggleSolo() {

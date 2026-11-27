@@ -604,6 +604,18 @@ namespace OpenUtau.Core {
             }
         }
 
+        /// <summary>
+        /// Post-fader peak for a track since the last poll (0 when not playing / no fader).
+        /// </summary>
+        public bool TryGetTrackPeak(int trackNo, out float peak) {
+            peak = 0;
+            if (!PlayingMaster || faders == null || trackNo < 0 || trackNo >= faders.Count) {
+                return false;
+            }
+            peak = faders[trackNo].ConsumePeak();
+            return true;
+        }
+
         /// <summary>Fractional project tick from the audio clock for smooth UI scrolling.</summary>
         public bool TryGetSmoothPlayTick(out double tick) {
             tick = 0;

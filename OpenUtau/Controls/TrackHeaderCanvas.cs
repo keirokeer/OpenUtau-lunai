@@ -232,5 +232,11 @@ namespace OpenUtau.App.Controls {
                 trackAdder.TrackNo = trackHeaders.Count;
             }
         }
+
+        public void UpdatePlaybackLevels() {
+            foreach (var header in trackHeaders.Values) {
+                header.ViewModel?.UpdatePlaybackLevel();
+            }
+        }
     }
 }
