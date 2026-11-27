@@ -59,16 +59,26 @@ namespace OpenUtau.App.Controls {
         private int[] bitmapData = new int[0];
         private DateTime mixUnlockTime = DateTime.MinValue;
         private bool wasRendering = false;
+        private bool bitmapPixelsValid;
+        private long lastPaintKey;
+        private bool lastNeedsAnotherFrame;
 
         public WaveformImage() {
             PhraseWaveformCache.Changed += OnPhraseWaveformCacheChanged;
             // The projection payload is not read here; deliveries are repaint signals.
-            RenderView.Inst.Observe(_ => RequestRedraw());
+            RenderView.Inst.Observe(_ => {
+                bitmapPixelsValid = false;
+                RequestRedraw();
+            });
             MessageBus.Current.Listen<ThemeChangedEvent>()
-                .Subscribe(e => RequestRedraw());
+                .Subscribe(_ => {
+                    bitmapPixelsValid = false;
+                    RequestRedraw();
+                });
         }
 
         void OnPhraseWaveformCacheChanged() {
+            bitmapPixelsValid = false;
             RequestRedraw();
         }
 
@@ -83,9 +93,30 @@ namespace OpenUtau.App.Controls {
             if (change.Property == DataContextProperty ||
                 change.Property == TickWidthProperty ||
                 change.Property == TickOffsetProperty ||
-                change.Property == ShowWaveformProperty) {
-                InvalidateVisual();
+                change.Property == ShowWaveformProperty ||
+                change.Property == BoundsProperty) {
+                // Scroll/zoom/size: coalesce to one paint per frame (was direct InvalidateVisual).
+                CoalescedInvalidate.Request(this);
             }
+        }
+
+        long BuildPaintKey(NotesViewModel viewModel, UVoicePart part, int width, int height, float snapEaseQuantized) {
+            // Pixel-accurate scroll/zoom key — any 1px viewport move must rebuild peaks.
+            long scrollPx = (long)Math.Floor(viewModel.TickOffset * viewModel.TickWidth);
+            long widthQ = (long)Math.Round(viewModel.TickWidth * 1000.0);
+            int mixFlag = part.RenderMixComplete ? 1 : 0;
+            int renderFlag = PlaybackManager.Inst.StartingToPlay ? 1 : 0;
+            var h = new HashCode();
+            h.Add(part.GetHashCode());
+            h.Add(width);
+            h.Add(height);
+            h.Add(scrollPx);
+            h.Add(widthQ);
+            h.Add(viewModel.TickOrigin);
+            h.Add(mixFlag);
+            h.Add(renderFlag);
+            h.Add(snapEaseQuantized);
+            return h.ToHashCode();
         }
 
         public override void Render(DrawingContext context) {
@@ -93,63 +124,16 @@ namespace OpenUtau.App.Controls {
                 return;
             }
             var bitmap = GetBitmap();
+            var viewModel = (NotesViewModel?)DataContext;
+            bool needsAnotherFrame = lastNeedsAnotherFrame;
             if (bitmap != null) {
-                Array.Clear(bitmapData, 0, bitmapData.Length);
-                var viewModel = (NotesViewModel?)DataContext;
+                bool rebuilt = false;
                 if (viewModel != null && ShowWaveform &&
                     viewModel.TickWidth > ViewConstants.PianoRollTickWidthShowDetails) {
                     var project = viewModel.Project;
                     var part = viewModel.Part;
                     if (project != null && part != null) {
-                        double leftMs = project.timeAxis.TickPosToMsPos(viewModel.TickOrigin + viewModel.TickOffset);
-                        double rightMs = project.timeAxis.TickPosToMsPos(viewModel.TickOrigin + viewModel.TickOffset + viewModel.ViewportTicks);
-                        int samplePos = (int)(leftMs * 44100 / 1000) * 2;
-                        sampleCount = (int)((rightMs - leftMs) * 44100 / 1000) * 2;
-
-                        if (sampleData.Length < sampleCount) {
-                            Array.Resize(ref sampleData, sampleCount);
-                        }
-
-                        bool needsAnotherFrame = false;
-                        Array.Clear(sampleData, 0, sampleData.Length);
-
-                        bool isRendering = OpenUtau.Core.PlaybackManager.Inst.StartingToPlay;
-                        var planner = OpenUtau.Core.PlaybackManager.Inst.MixPlanner;
-                        // The part's current projection: phrase hashes and
-                        // precomputed layouts, shared by the placement list below
-                        // and the draw coverage further down.
-                        var projection = RenderView.Inst.Current(part);
-                        var phraseView = new (ulong hash, double startMs, double endMs)[projection.Phrases.Count];
-                        for (int p = 0; p < projection.Phrases.Count; ++p) {
-                            var view = projection.Phrases[p];
-                            phraseView[p] = (view.Hash, view.Layout.StartMs, view.Layout.EndMs);
-                        }
-                        bool useAuthoritativeMix = false;
-                        List<(double posMs, double durMs, int channels, Frozen<float> pcm)>? pcmList = null;
-                        if (part.RenderMixComplete && !isRendering
-                            && MixPlanner.TryGetPartPlacements(planner, part, phraseView, out var placements)
-                            && placements.Count == phraseView.Length) {
-                            useAuthoritativeMix = true;
-                            pcmList = placements;
-                        }
-                        try {
-                            if (useAuthoritativeMix && pcmList != null) {
-                                var slots = new SampleSlot[pcmList.Count];
-                                for (int i = 0; i < pcmList.Count; ++i) {
-                                    var p = pcmList[i];
-                                    slots[i] = new SampleSlot(p.posMs, p.durMs, 0, p.channels, p.pcm, SlotState.Ready);
-                                }
-                                var source = new SlotMixSource();
-                                source.SetSlots(slots);
-                                source.Mix(samplePos, sampleData, 0, sampleCount);
-                            } else {
-                                FillFromPhraseCache(part.trackNo, leftMs, ref needsAnotherFrame);
-                            }
-                        } catch (Exception e) {
-                            Log.Debug(e, "Waveform mix skipped (stale planner/cache during singer change)");
-                            Array.Clear(sampleData, 0, Math.Min(sampleCount, sampleData.Length));
-                        }
-
+                        bool isRendering = PlaybackManager.Inst.StartingToPlay;
                         if (wasRendering && !isRendering) {
                             mixUnlockTime = DateTime.Now;
                         }
@@ -160,50 +144,120 @@ namespace OpenUtau.App.Controls {
                             double snapAgeMs = (DateTime.Now - mixUnlockTime).TotalMilliseconds;
                             double snapProgress = Math.Clamp(snapAgeMs / PhraseWaveformCache.FadeDurationMs, 0.0, 1.0);
                             snapEase = 1.0f - (float)Math.Pow(1.0 - snapProgress, 3);
-                            if (snapProgress < 1.0) needsAnotherFrame = true;
-                        }
-
-                        float amplitudeGain = GetAmplitudeGain(part, project);
-                        var renderRanges = PhraseWaveformCache.GetRenderingRanges(part.trackNo);
-                        int startSample = 0;
-                        for (int i = 0; i < bitmap.PixelSize.Width; ++i) {
-                            double startTick = viewModel.TickOrigin + viewModel.TickOffset + i / viewModel.TickWidth;
-                            double endTick = viewModel.TickOrigin + viewModel.TickOffset + (i + 1.0) / viewModel.TickWidth;
-                            double colStartMs = project.timeAxis.TickPosToMsPos(startTick);
-                            double endMs = project.timeAxis.TickPosToMsPos(endTick);
-                            // Hide real waveform under active render placeholders.
-                            if (OverlapsRenderingRange(renderRanges, colStartMs, endMs)) {
-                                startSample = Math.Clamp((int)((endMs - leftMs) * 44100 / 1000) * 2, 0, sampleCount);
-                                continue;
+                            if (snapProgress < 1.0) {
+                                needsAnotherFrame = true;
                             }
-                            int endSample = Math.Clamp((int)((endMs - leftMs) * 44100 / 1000) * 2, 0, sampleCount);
+                        }
+                        float snapQ = (float)Math.Round(snapEase * 32f) / 32f;
+                        long paintKey = BuildPaintKey(
+                            viewModel, part, bitmap.PixelSize.Width, bitmap.PixelSize.Height, snapQ);
 
-                            if (endSample > startSample) {
-                                MinMaxRange(sampleData, startSample, endSample, out float rawMin, out float rawMax);
-                                rawMin = Math.Clamp(rawMin * amplitudeGain * snapEase, -1f, 1f);
-                                rawMax = Math.Clamp(rawMax * amplitudeGain * snapEase, -1f, 1f);
-                                float min = 0.5f + rawMin * 0.5f * VerticalFill;
-                                float max = 0.5f + rawMax * 0.5f * VerticalFill;
-                                float yMax = Math.Clamp(max * bitmap.PixelSize.Height, 0, bitmap.PixelSize.Height - 1);
-                                float yMin = Math.Clamp(min * bitmap.PixelSize.Height, 0, bitmap.PixelSize.Height - 1);
-                                if (Math.Abs(yMax - yMin) > 0.01) {
-                                    DrawPeak(bitmapData, bitmap.PixelSize.Width, i, (int)Math.Round(yMin), (int)Math.Round(yMax));
+                        if (!bitmapPixelsValid || paintKey != lastPaintKey) {
+                            rebuilt = true;
+                            needsAnotherFrame = snapEase < 0.999f;
+                            Array.Clear(bitmapData, 0, bitmapData.Length);
+                            double leftMs = project.timeAxis.TickPosToMsPos(viewModel.TickOrigin + viewModel.TickOffset);
+                            double rightMs = project.timeAxis.TickPosToMsPos(viewModel.TickOrigin + viewModel.TickOffset + viewModel.ViewportTicks);
+                            int samplePos = (int)(leftMs * 44100 / 1000) * 2;
+                            sampleCount = (int)((rightMs - leftMs) * 44100 / 1000) * 2;
+
+                            if (sampleData.Length < sampleCount) {
+                                Array.Resize(ref sampleData, sampleCount);
+                            }
+                            Array.Clear(sampleData, 0, sampleData.Length);
+
+                            var planner = PlaybackManager.Inst.MixPlanner;
+                            var projection = RenderView.Inst.Current(part);
+                            var phraseView = new (ulong hash, double startMs, double endMs)[projection.Phrases.Count];
+                            for (int p = 0; p < projection.Phrases.Count; ++p) {
+                                var view = projection.Phrases[p];
+                                phraseView[p] = (view.Hash, view.Layout.StartMs, view.Layout.EndMs);
+                            }
+                            bool useAuthoritativeMix = false;
+                            List<(double posMs, double durMs, int channels, Frozen<float> pcm)>? pcmList = null;
+                            if (part.RenderMixComplete && !isRendering
+                                && MixPlanner.TryGetPartPlacements(planner, part, phraseView, out var placements)
+                                && placements.Count == phraseView.Length) {
+                                useAuthoritativeMix = true;
+                                pcmList = placements;
+                            }
+                            try {
+                                if (useAuthoritativeMix && pcmList != null) {
+                                    var slots = new SampleSlot[pcmList.Count];
+                                    for (int i = 0; i < pcmList.Count; ++i) {
+                                        var p = pcmList[i];
+                                        slots[i] = new SampleSlot(p.posMs, p.durMs, 0, p.channels, p.pcm, SlotState.Ready);
+                                    }
+                                    var source = new SlotMixSource();
+                                    source.SetSlots(slots);
+                                    source.Mix(samplePos, sampleData, 0, sampleCount);
+                                } else {
+                                    FillFromPhraseCache(part.trackNo, leftMs, ref needsAnotherFrame);
                                 }
+                            } catch (Exception e) {
+                                Log.Debug(e, "Waveform mix skipped (stale planner/cache during singer change)");
+                                Array.Clear(sampleData, 0, Math.Min(sampleCount, sampleData.Length));
                             }
-                            startSample = endSample;
-                        }
 
-                        if (needsAnotherFrame) {
-                            RequestRedraw();
+                            float amplitudeGain = GetAmplitudeGain(part, project);
+                            var renderRanges = PhraseWaveformCache.GetRenderingRanges(part.trackNo);
+                            int startSample = 0;
+                            for (int i = 0; i < bitmap.PixelSize.Width; ++i) {
+                                double startTick = viewModel.TickOrigin + viewModel.TickOffset + i / viewModel.TickWidth;
+                                double endTick = viewModel.TickOrigin + viewModel.TickOffset + (i + 1.0) / viewModel.TickWidth;
+                                double colStartMs = project.timeAxis.TickPosToMsPos(startTick);
+                                double endMs = project.timeAxis.TickPosToMsPos(endTick);
+                                if (OverlapsRenderingRange(renderRanges, colStartMs, endMs)) {
+                                    startSample = Math.Clamp((int)((endMs - leftMs) * 44100 / 1000) * 2, 0, sampleCount);
+                                    continue;
+                                }
+                                int endSample = Math.Clamp((int)((endMs - leftMs) * 44100 / 1000) * 2, 0, sampleCount);
+                                if (endSample > startSample) {
+                                    MinMaxRange(sampleData, startSample, endSample, out float rawMin, out float rawMax);
+                                    rawMin = Math.Clamp(rawMin * amplitudeGain * snapEase, -1f, 1f);
+                                    rawMax = Math.Clamp(rawMax * amplitudeGain * snapEase, -1f, 1f);
+                                    float min = 0.5f + rawMin * 0.5f * VerticalFill;
+                                    float max = 0.5f + rawMax * 0.5f * VerticalFill;
+                                    float yMax = Math.Clamp(max * bitmap.PixelSize.Height, 0, bitmap.PixelSize.Height - 1);
+                                    float yMin = Math.Clamp(min * bitmap.PixelSize.Height, 0, bitmap.PixelSize.Height - 1);
+                                    if (Math.Abs(yMax - yMin) > 0.01) {
+                                        DrawPeak(bitmapData, bitmap.PixelSize.Width, i, (int)Math.Round(yMin), (int)Math.Round(yMax));
+                                    }
+                                }
+                                startSample = endSample;
+                            }
+
+                            using (var frameBuffer = bitmap.Lock()) {
+                                Marshal.Copy(bitmapData, 0, frameBuffer.Address, bitmapData.Length);
+                            }
+                            lastPaintKey = paintKey;
+                            bitmapPixelsValid = true;
                         }
                     }
+                } else {
+                    // Zoomed out / waveform off: never keep a stale peaks bitmap from a
+                    // previous close zoom — it freezes relative to the notes.
+                    if (bitmapPixelsValid || lastPaintKey != 0) {
+                        Array.Clear(bitmapData, 0, bitmapData.Length);
+                        using (var frameBuffer = bitmap.Lock()) {
+                            Marshal.Copy(bitmapData, 0, frameBuffer.Address, bitmapData.Length);
+                        }
+                        bitmapPixelsValid = false;
+                        lastPaintKey = 0;
+                        needsAnotherFrame = false;
+                    }
                 }
-                using (var frameBuffer = bitmap.Lock()) {
-                    Marshal.Copy(bitmapData, 0, frameBuffer.Address, bitmapData.Length);
+
+                lastNeedsAnotherFrame = needsAnotherFrame;
+                if (needsAnotherFrame) {
+                    bitmapPixelsValid = false;
+                    RequestRedraw();
                 }
+                _ = rebuilt;
             }
             base.Render(context);
-            if (bitmap != null) {
+            // Only blit when we have a valid peaks buffer for the current zoom level.
+            if (bitmap != null && bitmapPixelsValid) {
                 var rect = Bounds.WithX(0).WithY(0);
                 context.DrawImage(bitmap, rect, rect);
             }
@@ -371,7 +425,7 @@ namespace OpenUtau.App.Controls {
             if (desiredWidth == 0 || desiredHeight == 0) {
                 return null;
             }
-            if (bitmap == null || bitmap.Size.Width < desiredWidth) {
+            if (bitmap == null || bitmap.Size.Width < desiredWidth || bitmap.Size.Height < desiredHeight) {
                 bitmap?.Dispose();
                 var size = new PixelSize(desiredWidth, desiredHeight);
                 bitmap = new WriteableBitmap(
@@ -380,6 +434,7 @@ namespace OpenUtau.App.Controls {
                     Avalonia.Platform.AlphaFormat.Unpremul);
                 Log.Information($"Created bitmap {size}");
                 bitmapData = new int[size.Width * size.Height];
+                bitmapPixelsValid = false;
             }
             return bitmap;
         }

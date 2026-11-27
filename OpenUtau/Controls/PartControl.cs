@@ -175,7 +175,7 @@ namespace OpenUtau.App.Controls {
             // made piano-roll scroll janky.
             if (change.Property == TickOffsetProperty ||
                 change.Property == ViewWidthProperty) {
-                InvalidateVisual();
+                CoalescedInvalidate.Request(this);
             }
             if (change.Property == SelectedProperty ||
                 change.Property == TextProperty || 
@@ -436,10 +436,11 @@ namespace OpenUtau.App.Controls {
             double stereoChnlAmp = (height - 6.0) / 4;
 
             var timeAxis = Core.DocManager.Inst.Project.timeAxis;
-            DiscreteSignal[] peaks = new DiscreteSignal[wholePeaks.Length];
-            for (int i = 0; i < wholePeaks.Length; i++) {
-                var newSamples = wholePeaks[i].Samples.Skip(skipCount);
-                peaks[i] = new DiscreteSignal(wavePart.peaksSampleRate, newSamples);
+            // Index into original peak buffers with skipCount offset — avoid Skip()+new DiscreteSignal per paint.
+            int channelCount = wholePeaks.Length;
+            int peakLength = wholePeaks[0].Length - skipCount;
+            if (peakLength <= 0) {
+                return;
             }
             int x = 0;
             if (TickOffset <= wavePart.position) {
@@ -450,7 +451,7 @@ namespace OpenUtau.App.Controls {
             double posMs = timeAxis.TickPosToMsPos(posTick);
             double offsetMs = timeAxis.TickPosToMsPos(wavePart.position);
             int sampleIndex = (int)(wavePart.peaksSampleRate * (posMs - offsetMs) * 0.001);
-            sampleIndex = Math.Clamp(sampleIndex, 0, peaks[0].Length);
+            sampleIndex = Math.Clamp(sampleIndex, 0, peakLength);
             using (var frameBuffer = bitmap.Lock()) {
                 Array.Clear(bitmapData, 0, bitmapData.Length);
                 while (x < frameBuffer.Size.Width) {
@@ -460,13 +461,14 @@ namespace OpenUtau.App.Controls {
                     int nextPosTick = (int)(TickOffset + (x + 1) / TickWidth);
                     double nexPosMs = timeAxis.TickPosToMsPos(nextPosTick);
                     int nextSampleIndex = (int)(wavePart.peaksSampleRate * (nexPosMs - offsetMs) * 0.001);
-                    nextSampleIndex = Math.Clamp(nextSampleIndex, 0, peaks[0].Length);
+                    nextSampleIndex = Math.Clamp(nextSampleIndex, 0, peakLength);
                     if (nextSampleIndex > sampleIndex) {
-                        for (int i = 0; i < peaks.Length; ++i) {
-                            var segment = new ArraySegment<float>(peaks[i].Samples, sampleIndex, nextSampleIndex - sampleIndex);
-                            float min = segment.Min();
-                            float max = segment.Max();
-                            double ySpan = peaks.Length == 1 ? monoChnlAmp : stereoChnlAmp;
+                        for (int i = 0; i < channelCount; ++i) {
+                            float[] samples = wholePeaks[i].Samples;
+                            int from = skipCount + sampleIndex;
+                            int to = skipCount + nextSampleIndex;
+                            MinMaxPeaks(samples, from, to, out float min, out float max);
+                            double ySpan = channelCount == 1 ? monoChnlAmp : stereoChnlAmp;
                             double yOffset = i == 1 ? monoChnlAmp : 0;
                             DrawPeak(bitmapData, frameBuffer.Size.Width, x,
                                 (int)(ySpan * (1 + -min) + yOffset) + 2,
@@ -480,6 +482,27 @@ namespace OpenUtau.App.Controls {
                 }
                 Marshal.Copy(bitmapData, 0, frameBuffer.Address, bitmapData.Length);
             }
+        }
+
+        static void MinMaxPeaks(float[] data, int start, int end, out float min, out float max) {
+            min = float.MaxValue;
+            max = float.MinValue;
+            start = Math.Clamp(start, 0, data.Length);
+            end = Math.Clamp(end, 0, data.Length);
+            if (end <= start) {
+                min = 0;
+                max = 0;
+                return;
+            }
+            int count = end - start;
+            int step = count > 2048 ? Math.Max(1, count / 1024) : 1;
+            for (int i = start; i < end; i += step) {
+                float v = data[i];
+                if (v < min) min = v;
+                if (v > max) max = v;
+            }
+            if (min == float.MaxValue) min = 0;
+            if (max == float.MinValue) max = 0;
         }
 
         private void DrawPeak(int[] data, int width, int x, int y1, int y2) {

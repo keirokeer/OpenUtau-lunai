@@ -96,15 +96,15 @@ namespace OpenUtau.App.Controls {
             MessageBus.Current.Listen<ThemeChangedEvent>()
                 .Subscribe(_ => {
                     RebuildPens();
-                    InvalidateVisual();
+                    CoalescedInvalidate.Request(this);
                 });
             MessageBus.Current.Listen<TickGridLinesStyleChangedEvent>()
                 .Subscribe(_ => {
                     RebuildPens();
-                    InvalidateVisual();
+                    CoalescedInvalidate.Request(this);
                 });
             MessageBus.Current.Listen<TimeAxisChangedEvent>()
-                .Subscribe(e => InvalidateVisual());
+                .Subscribe(_ => CoalescedInvalidate.Request(this));
         }
 
         void RebuildPens() {
@@ -147,7 +147,7 @@ namespace OpenUtau.App.Controls {
                 change.Property == TickOffsetProperty ||
                 change.Property == SnapDivProperty ||
                 change.Property == ShowBarProperty) {
-                InvalidateVisual();
+                CoalescedInvalidate.Request(this);
             }
         }
 

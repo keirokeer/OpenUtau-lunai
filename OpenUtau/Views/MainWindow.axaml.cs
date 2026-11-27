@@ -118,11 +118,22 @@ namespace OpenUtau.App.Views {
                         PlaybackManager.Inst.UpdatePlayPos();
                     }
                     var pvm = viewModel.PlaybackViewModel;
+                    bool wasPlaying = pvm.IsPlaying;
+                    bool wasHighlight = pvm.ShowPlayPosHighlight;
                     pvm.PollPlaybackActiveChanged();
-                    pvm.RaisePropertyChanged(nameof(pvm.IsPlaying));
-                    pvm.RaisePropertyChanged(nameof(pvm.ShowPlayPosHighlight));
-                    notesVm?.RefreshPlaybackHighlightVisibility();
-                    viewModel.TracksViewModel.RefreshPlaybackHighlightVisibility();
+                    bool playing = PlaybackManager.Inst.PlayingMaster
+                        || PlaybackManager.Inst.StartingToPlay;
+                    if (pvm.IsPlaying != wasPlaying) {
+                        pvm.RaisePropertyChanged(nameof(pvm.IsPlaying));
+                    }
+                    if (pvm.ShowPlayPosHighlight != wasHighlight) {
+                        pvm.RaisePropertyChanged(nameof(pvm.ShowPlayPosHighlight));
+                    }
+                    if (playing) {
+                        notesVm?.RefreshPlaybackHighlightVisibility();
+                        viewModel.TracksViewModel.RefreshPlaybackHighlightVisibility();
+                    }
+                    // Always poll meters: while paused/stopped UpdatePlaybackLevel decays toward 0.
                     trackHeaderCanvas?.UpdatePlaybackLevels();
                     notesVm?.SmoothScrollStepFallback();
                     notesVm?.PitchFollowAnimationStepFallback();

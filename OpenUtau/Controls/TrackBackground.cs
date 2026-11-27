@@ -96,24 +96,47 @@ namespace OpenUtau.App.Controls {
         private bool _showKeyScale;
         private int _pianoRollHighlightTrackNo = -1;
         const double KeyScaleLineOpacity = 0.5;
+        IBrush? cachedWhiteTintBrush;
+        Color cachedWhiteBase;
+        Color cachedWhiteCard;
+        IBrush? cachedBlackTintBrush;
+        Color cachedBlackBase;
+        Color cachedBlackAlt;
+        Color cachedBlackTrack;
 
         public TrackBackground() {
             MessageBus.Current.Listen<ThemeChangedEvent>()
-                .Subscribe(_ => RequestInvalidateVisual());
+                .Subscribe(_ => {
+                    ClearTintBrushCache();
+                    RequestInvalidateVisual();
+                });
             MessageBus.Current.Listen<PianorollRefreshEvent>()
-                .Subscribe(_ => RequestInvalidateVisual());
+                .Subscribe(_ => {
+                    ClearTintBrushCache();
+                    RequestInvalidateVisual();
+                });
+        }
+
+        void ClearTintBrushCache() {
+            cachedWhiteTintBrush = null;
+            cachedBlackTintBrush = null;
         }
 
         void RequestInvalidateVisual() {
             if (Dispatcher.UIThread.CheckAccess()) {
-                InvalidateVisual();
+                CoalescedInvalidate.Request(this);
             } else {
-                Dispatcher.UIThread.Post(InvalidateVisual);
+                Dispatcher.UIThread.Post(() => CoalescedInvalidate.Request(this));
             }
         }
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change) {
             base.OnPropertyChanged(change);
+            if (change.Property == ForegroundProperty ||
+                change.Property == BackgroundProperty ||
+                change.Property == PianoRollHighlightTrackNoProperty) {
+                ClearTintBrushCache();
+            }
             if (change.Property == TrackHeightProperty ||
                 change.Property == TrackOffsetProperty ||
                 change.Property == ForegroundProperty ||
@@ -122,7 +145,7 @@ namespace OpenUtau.App.Controls {
                 change.Property == KeyIsMajorProperty ||
                 change.Property == ShowKeyScaleProperty ||
                 change.Property == PianoRollHighlightTrackNoProperty) {
-                InvalidateVisual();
+                CoalescedInvalidate.Request(this);
             }
         }
 
@@ -218,7 +241,16 @@ namespace OpenUtau.App.Controls {
                 || ThemeManager.WorkspaceCardBrush is not SolidColorBrush cardBrush) {
                 return backgroundBrush;
             }
-            return new SolidColorBrush(BlendColors(backgroundColorBrush.Color, cardBrush.Color, 0.08));
+            if (cachedWhiteTintBrush != null
+                && cachedWhiteBase == backgroundColorBrush.Color
+                && cachedWhiteCard == cardBrush.Color) {
+                return cachedWhiteTintBrush;
+            }
+            cachedWhiteBase = backgroundColorBrush.Color;
+            cachedWhiteCard = cardBrush.Color;
+            cachedWhiteTintBrush = new SolidColorBrush(
+                BlendColors(backgroundColorBrush.Color, cardBrush.Color, 0.08));
+            return cachedWhiteTintBrush;
         }
 
         IBrush GetPianoRollBlackKeyTintedBrush(IBrush backgroundBrush, IBrush altBrush) {
@@ -232,9 +264,19 @@ namespace OpenUtau.App.Controls {
                 || ThemeManager.NoteBrush is not SolidColorBrush trackBrush) {
                 return altBrush;
             }
-            return new SolidColorBrush(BlendColors(
+            if (cachedBlackTintBrush != null
+                && cachedBlackBase == backgroundColorBrush.Color
+                && cachedBlackAlt == altColorBrush.Color
+                && cachedBlackTrack == trackBrush.Color) {
+                return cachedBlackTintBrush;
+            }
+            cachedBlackBase = backgroundColorBrush.Color;
+            cachedBlackAlt = altColorBrush.Color;
+            cachedBlackTrack = trackBrush.Color;
+            cachedBlackTintBrush = new SolidColorBrush(BlendColors(
                 backgroundColorBrush.Color, altColorBrush.Color, trackBrush.Color,
                 0.75, 0.18, 0.07));
+            return cachedBlackTintBrush;
         }
 
         static Color BlendColors(Color baseColor, Color trackColor, double trackWeight) {

@@ -31,6 +31,12 @@ namespace OpenUtau.App.Controls {
         /// <summary>Maps phonemizer display tags (DiffSinger second attr, etc.) to short codes when language attr is engine name.</summary>
         static readonly Dictionary<string, string> PhonemizerTagToLangCode = BuildPhonemizerTagToLangCode();
 
+        /// <summary>Breath / rest / unvoiced lyrics drawn with the empty note brush.</summary>
+        static readonly HashSet<string> EmptyLyricTriggers = new(StringComparer.Ordinal) {
+            "br", "-", "AP", "SP", "ap", "sp", "pau", "sil", "R", "cl", "vf", "hh", "exh", "'", "・", "息",
+            ".sil", ".br", ".cl", ".hh",
+        };
+
         static Dictionary<string, string> BuildPhonemizerTagToLangCode() {
             void reg(Dictionary<string, string> d, string key, string code) {
                 var k = key.Replace(" ", "").ToLowerInvariant();
@@ -396,7 +402,7 @@ namespace OpenUtau.App.Controls {
         }
 
         void SetHoveredNote(UNote? note) {
-            if (!Preferences.Default.NoteHoverGlow) {
+            if (!Preferences.Default.NoteHoverGlow || Preferences.Default.ReduceAnimations) {
                 note = null;
             }
             if (ReferenceEquals(note, hoverNote)) {
@@ -440,7 +446,7 @@ namespace OpenUtau.App.Controls {
                 hoverTimer.Stop();
                 return;
             }
-            InvalidateVisual();
+            CoalescedInvalidate.Request(this);
         }
 
         float GetHoverGlow(UNote note) {
@@ -534,11 +540,11 @@ namespace OpenUtau.App.Controls {
                         invalidatePending = true;
                         Dispatcher.UIThread.Post(() => {
                             invalidatePending = false;
-                            InvalidateVisual();
+                            CoalescedInvalidate.Request(this);
                         }, DispatcherPriority.Background);
                     }
                 } else {
-                    InvalidateVisual();
+                    CoalescedInvalidate.Request(this);
                 }
             }
         }
@@ -745,7 +751,6 @@ namespace OpenUtau.App.Controls {
         }
 
         private void RenderNoteBody(UNote note, UVoicePart part, NotesViewModel viewModel, DrawingContext context, double cornerRadius) {
-            List<string> triggerItems = new List<string> { "br", "-", "AP", "SP", "ap", "sp", "pau", "sil", "R", "cl", "vf", "hh", "exh", "'", "・", "息", ".sil", ".br", ".cl", ".hh" };
             Point leftTop = viewModel.TickToneToPoint(note.position, note.AdjustedTone);
             leftTop = leftTop.WithX(leftTop.X + 1).WithY(Math.Round(leftTop.Y));
             Size size = viewModel.TickToneToSize(note.duration, 1);
@@ -769,7 +774,7 @@ namespace OpenUtau.App.Controls {
                 }
             }
             bool showBorder = Preferences.Default.ShowNoteBorder;
-            if (triggerItems.Contains(note.lyric)) {
+            if (EmptyLyricTriggers.Contains(note.lyric)) {
                 var brush1 = selectedNotes.Contains(note)
                     ? ThemeManager.NoteBrushPressed
                     : ThemeManager.NoteEmptyBrush;

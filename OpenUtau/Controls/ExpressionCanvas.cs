@@ -312,7 +312,18 @@ namespace OpenUtau.App.Controls {
             }
         }
 
-        static IPen DrivenPen => new Pen(ThemeManager.FinalPitchBrush, 1.5, new DashStyle(new double[] { 3, 2 }, 0));
+        static IPen? drivenPen;
+        static IBrush? drivenPenBrush;
+        static IPen DrivenPen {
+            get {
+                var brush = ThemeManager.FinalPitchBrush;
+                if (drivenPen == null || !ReferenceEquals(drivenPenBrush, brush)) {
+                    drivenPenBrush = brush;
+                    drivenPen = new Pen(brush, 1.5, new DashStyle(new double[] { 3, 2 }, 0));
+                }
+                return drivenPen;
+            }
+        }
 
         /// <summary>A masked curve's runs; nothing is drawn where it has no value.</summary>
         private void DrawMaskedCurve(DrawingContext context, NotesViewModel viewModel, UExpressionDescriptor descriptor,
