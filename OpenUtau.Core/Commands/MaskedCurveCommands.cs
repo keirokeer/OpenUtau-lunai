@@ -47,6 +47,7 @@ namespace OpenUtau.Core {
         readonly float y0, y1;
         // The line lies outside the part, where values would have no effect.
         readonly bool outside;
+        public override bool Silent => true;
 
         /// <param name="withinPart">
         /// Cut the line to the part's ticks, as for drawing in the piano roll, which shows the track around the part.

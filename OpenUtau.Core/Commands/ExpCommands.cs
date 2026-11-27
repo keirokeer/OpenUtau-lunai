@@ -321,6 +321,7 @@ namespace OpenUtau.Core {
         int[] oldBreaks;
         // The line lies outside the part, where values would have no effect.
         readonly bool outside;
+        public override bool Silent => true;
         public override ValidateOptions ValidateOptions
             => new ValidateOptions {
                 SkipTiming = true,

@@ -1675,10 +1675,10 @@ namespace OpenUtau.App.ViewModels {
                     RebuildPlaybackNoteIndex();
                     MessageBus.Current.SendMessage(new NotesRefreshEvent());
                 }
-            } else if (cmd is ExpCommand) {
-                // Deferred batch edits (Ctrl+R pitch) publish thousands of SetCurve
-                // commands; refresh once via NotesNeedRefreshNotification at group end.
-                if (!DocManager.Inst.IsDeferringValidate) {
+            } else if (cmd is ExpCommand expCmd) {
+                // Non-silent deferred batches (e.g. bulk pitch) refresh once at group end.
+                // Silent live curve strokes still need coalesced paints while Validate is deferred.
+                if (!DocManager.Inst.IsDeferringValidate || expCmd.Silent) {
                     MessageBus.Current.SendMessage(new NotesRefreshEvent());
                 }
             } else if (cmd is TrackCommand) {

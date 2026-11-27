@@ -280,6 +280,7 @@ namespace OpenUtau.Core {
         readonly object preRenderGate = new object();
         int preRenderHolders;
         bool preRenderDeferred;
+        int preRenderDebounceGen;
 
         // Loop playback state
         private int loopStartTick = 0;
@@ -805,7 +806,7 @@ namespace OpenUtau.Core {
                     preRenderDeferred = true;
                     return;
                 }
-                Log.Information("SchedulePreRender");
+                Log.Debug("SchedulePreRender");
                 // While playing, this pass takes over from the playback pass, so it has to
                 // render from the playhead, not from the part being edited.
                 // Install the new cancellation source under the gate too, or a holder arriving
@@ -898,11 +899,26 @@ namespace OpenUtau.Core {
                     preRenderFocusTick = preRender.focusTick;
                 }
             }
-            if (cmd is PreRenderNotification || cmd is LoadProjectNotification) {
-                bool force = cmd is PreRenderNotification pre && pre.force;
-                if (force || Util.Preferences.Default.PreRender) {
+            if (cmd is LoadProjectNotification) {
+                if (Util.Preferences.Default.PreRender) {
                     SchedulePreRender();
                 }
+            } else if (cmd is PreRenderNotification pre) {
+                if (!(pre.force || Util.Preferences.Default.PreRender)) {
+                    return;
+                }
+                if (pre.force) {
+                    SchedulePreRender();
+                    return;
+                }
+                // Coalesce rapid EndUndoGroup storms into one pass.
+                int gen = Interlocked.Increment(ref preRenderDebounceGen);
+                Task.Delay(50).ContinueWith(_ => {
+                    if (gen != Volatile.Read(ref preRenderDebounceGen)) {
+                        return;
+                    }
+                    DocManager.Inst.PostOnUIThread?.Invoke(SchedulePreRender);
+                });
             }
         }
 

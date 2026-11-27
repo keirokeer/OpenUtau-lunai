@@ -774,7 +774,14 @@ namespace OpenUtau.App.Views {
             this.descriptor = descriptor;
         }
         public override void Begin(IPointer pointer, Point point) {
-            base.Begin(pointer, point);
+            pointer.Capture(control);
+            startPoint = point;
+            // Defer Validate/PhraseSource/NotesRefresh until mouse-up — live curve strokes
+            // otherwise fire hundreds of full refresh cycles per drag.
+            DocManager.Inst.StartUndoGroup(commandNameKey, deferValidate: true);
+            if (ShowValueTip) {
+                valueTip.ShowValueTip();
+            }
             firstPoint = point;
             lastPoint = point;
             startValue = 0;

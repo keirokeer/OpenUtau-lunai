@@ -338,7 +338,9 @@ namespace OpenUtau.Core {
             return true;
         }
 
-        /// <returns>true if a file was written; false on failure; null if disabled or nothing to save.</returns>
+        volatile int autosaveInFlight;
+
+        /// <returns>true if a file was written/scheduled; false on failure; null if disabled or nothing to save.</returns>
         public bool? AutoSave() {
             if (Project == null) {
                 return null;
@@ -350,18 +352,57 @@ namespace OpenUtau.Core {
                 Log.Information("Autosave skipped.");
                 return null;
             }
+            if (Interlocked.CompareExchange(ref autosaveInFlight, 1, 0) != 0) {
+                return null;
+            }
             try {
                 string backup = GetAutosavePath();
+                var project = Project;
+                var undoPoint = undoQueue.LastOrDefault();
                 Log.Information("Autosave {Backup}.", backup);
-                Format.Ustx.AutoSave(backup, Project);
-                Log.Information("Autosaved {Backup}.", backup);
-                autosavedPoint = undoQueue.LastOrDefault();
-                if (backup == Project.FilePath) {
-                    savedPoint = autosavedPoint;
-                    Project.Saved = true;
-                }
+                // Serialize under Project lock off the UI thread; disk write stays off UI too.
+                Task.Run(() => {
+                    try {
+                        string yaml;
+                        lock (project) {
+                            project.ustxVersion = Format.Ustx.kUstxVersion;
+                            project.BeforeSave();
+                            yaml = Yaml.DefaultSerializer.Serialize(project);
+                            project.AfterSave();
+                        }
+                        string tempPath = backup + ".tmp";
+                        File.WriteAllText(tempPath, yaml, System.Text.Encoding.UTF8);
+                        File.Move(tempPath, backup, true);
+                        if (backup != project.FilePath) {
+                            Preferences.Default.RecoveryPath = backup;
+                            Preferences.Save();
+                        }
+                        void FinishOk() {
+                            autosavedPoint = undoPoint;
+                            if (backup == Project?.FilePath) {
+                                savedPoint = autosavedPoint;
+                                Project.Saved = true;
+                            }
+                            Interlocked.Exchange(ref autosaveInFlight, 0);
+                            Log.Information("Autosaved {Backup}.", backup);
+                        }
+                        if (PostOnUIThread != null) {
+                            PostOnUIThread(FinishOk);
+                        } else {
+                            FinishOk();
+                        }
+                    } catch (Exception e) {
+                        Log.Error(e, "Autosave failed.");
+                        if (PostOnUIThread != null) {
+                            PostOnUIThread(() => Interlocked.Exchange(ref autosaveInFlight, 0));
+                        } else {
+                            Interlocked.Exchange(ref autosaveInFlight, 0);
+                        }
+                    }
+                });
                 return true;
             } catch (Exception e) {
+                Interlocked.Exchange(ref autosaveInFlight, 0);
                 Log.Error(e, "Autosave failed.");
                 return false;
             }
@@ -701,10 +742,14 @@ namespace OpenUtau.Core {
         }
 
         private void Publish(UCommand cmd, bool isUndo = false) {
+            // Snapshot under lock, notify outside — avoids holding lockObj during UI work
+            // and reduces re-entrancy stalls when a subscriber calls Add/RemoveSubscriber.
+            ICmdSubscriber[] snapshot;
             lock (lockObj) {
-                foreach (var sub in subscribers) {
-                    sub.OnNext(cmd, isUndo);
-                }
+                snapshot = subscribers.ToArray();
+            }
+            foreach (var sub in snapshot) {
+                sub.OnNext(cmd, isUndo);
             }
         }
 
