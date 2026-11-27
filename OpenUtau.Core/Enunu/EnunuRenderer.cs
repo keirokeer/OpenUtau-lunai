@@ -265,8 +265,12 @@ namespace OpenUtau.Core.Enunu {
             if (curve == null) {
                 return result;
             }
+            double startMs = FrameMs(phrase, frameMs, 0);
+            var tickBuf = new int[length];
+            phrase.timeAxis.SampleMsToTickPos(startMs, frameMs, tickBuf.AsSpan());
+            int leadingOffset = phrase.position - phrase.leading;
             for (int i = headFrames; i < length - tailFrames; i++) {
-                int ticks = phrase.timeAxis.MsPosToTickPos(FrameMs(phrase, frameMs, i)) - (phrase.position - phrase.leading);
+                int ticks = tickBuf[i] - leadingOffset;
                 int index = Math.Max(0, ticks / interval);
                 if (index < curve.Length) {
                     result[i] = convert(curve[index]);
@@ -305,9 +309,11 @@ namespace OpenUtau.Core.Enunu {
             }
             var ticks = new float[f0.Length];
             var voiced = new bool[f0.Length];
+            var tickScratch = new int[f0.Length];
+            phrase.timeAxis.SampleMsToTickPos(FrameMs(phrase, config.framePeriod, 0), config.framePeriod, tickScratch.AsSpan());
             int phone = 0;
             for (int i = 0; i < f0.Length; i++) {
-                ticks[i] = phrase.timeAxis.MsPosToTickPos(FrameMs(phrase, config.framePeriod, i)) - phrase.position;
+                ticks[i] = tickScratch[i] - phrase.position;
                 // The head and tail rests and the rests inside a merged phrase are silence;
                 // everything within the phonemes is written back.
                 while (phone < phrase.phones.Length - 1 && ticks[i] >= phrase.phones[phone].end) {

@@ -400,22 +400,23 @@ namespace OpenUtau.Core.DiffSinger
             // Head/tail/gap SP·AP frames are unvoiced: writing their model output into PITD
             // draws wild diagonals (especially on Classic, where inter-note gaps are large).
             var voiced = BuildVoicedMask(segments, ph_dur);
-            var pitchEnd = phrase.timeAxis.MsPosToTickPos(startMs + (totalFrames - 1) * frameMs) - phrase.position;
-            if(pitchEnd<=phrase.duration){
-                return new RenderPitchResult{
-                    ticks = Enumerable.Range(0,totalFrames)
-                    .Select(i=>(float)phrase.timeAxis.MsPosToTickPos(startMs + i*frameMs) - phrase.position)
-                    .Append((float)phrase.duration + 1)
-                    .ToArray(),
+            var tickScratch = new int[totalFrames];
+            phrase.timeAxis.SampleMsToTickPos(startMs, frameMs, tickScratch.AsSpan());
+            var ticks = new float[totalFrames];
+            for (int i = 0; i < totalFrames; i++) {
+                ticks[i] = tickScratch[i] - phrase.position;
+            }
+            var pitchEnd = ticks[^1];
+            if (pitchEnd <= phrase.duration) {
+                return new RenderPitchResult {
+                    ticks = ticks.Append((float)phrase.duration + 1).ToArray(),
                     tones = pitch_out.Append(pitch_out[^1]).ToArray(),
                     retakeMask = retakeNoteIndexes != null ? retake.Append(retake[^1]).ToArray() : null,
                     voiced = voiced.Append(false).ToArray(),
                 };
-            }else{
-                return new RenderPitchResult{
-                    ticks = Enumerable.Range(0,totalFrames)
-                    .Select(i=>(float)phrase.timeAxis.MsPosToTickPos(startMs + i*frameMs) - phrase.position)
-                    .ToArray(),
+            } else {
+                return new RenderPitchResult {
+                    ticks = ticks,
                     tones = pitch_out,
                     retakeMask = retakeNoteIndexes != null ? retake : null,
                     voiced = voiced,

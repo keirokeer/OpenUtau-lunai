@@ -971,11 +971,15 @@ namespace OpenUtau.Core.DiffSinger {
                         phrase, combined, frameMs, headFrames, tailFrames);
                 }
                 var normFunc = t.Item4;
+                var tickScratch = new int[realCurve.Length];
+                phrase.timeAxis.SampleMsToTickPos(startMs, frameMs, tickScratch.AsSpan());
+                var ticks = new float[realCurve.Length];
+                for (int i = 0; i < realCurve.Length; i++) {
+                    ticks[i] = tickScratch[i] - phrase.position;
+                }
                 return new RenderRealCurveResult {
                     abbr = abbr,
-                    ticks = Enumerable.Range(0, realCurve.Length)
-                        .Select(i => (float)phrase.timeAxis.MsPosToTickPos(startMs + i * frameMs) - phrase.position)
-                        .ToArray(),
+                    ticks = ticks,
                     values = combined.Select(normFunc).ToArray()
                 };
             }).ToList();
