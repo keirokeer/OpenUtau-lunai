@@ -187,36 +187,20 @@ namespace OpenUtau.App.Controls {
                 (barY, barHeight) = ViewConstants.GetClassicPhonemeEnvelopeLayout();
             }
             // Right-edge sticks only at render-phrase ends (not every phoneme bar).
-            var phraseEndPhonemes = new HashSet<UPhoneme>();
-            if (usePhonemeBars && part.renderPhrases != null) {
-                foreach (var phrase in part.renderPhrases) {
-                    int phraseStart = phrase.position - part.position;
-                    int phraseEnd = phraseStart + phrase.duration;
-                    UPhoneme? last = null;
-                    foreach (var ph in part.phonemes) {
-                        if (ph.Parent.OverlapError) {
-                            continue;
-                        }
-                        // Phoneme belongs to the phrase if its note overlaps the phrase span.
-                        int noteStart = ph.Parent.position;
-                        int noteEnd = ph.Parent.End;
-                        if (noteEnd > phraseStart && noteStart < phraseEnd) {
-                            last = ph;
-                        }
-                    }
-                    if (last != null) {
-                        phraseEndPhonemes.Add(last);
-                    }
-                }
-                // Before phrases exist, keep a closing stick on the last phoneme.
-                if (phraseEndPhonemes.Count == 0 && part.phonemes.Count > 0) {
-                    phraseEndPhonemes.Add(part.phonemes[part.phonemes.Count - 1]);
-                }
-            }
-            foreach (var phoneme in part.phonemes) {
+            var phraseEndPhonemes = BuildPhraseEndPhonemes(part, usePhonemeBars);
+            int startIndex = PhonemeViewport.FirstIndexPossiblyVisible(
+                part.phonemes, leftTick);
+            for (int pi = startIndex; pi < part.phonemes.Count; pi++) {
+                var phoneme = part.phonemes[pi];
                 double leftBound = viewModel.Project.timeAxis.MsPosToTickPos(phoneme.PositionMs - phoneme.preutter) - part.position;
                 double rightBound = phoneme.End;
-                if (leftBound > rightTick || rightBound < leftTick || phoneme.Parent.OverlapError) {
+                if (rightBound < leftTick) {
+                    continue;
+                }
+                if (leftBound > rightTick) {
+                    break;
+                }
+                if (phoneme.Parent.OverlapError) {
                     continue;
                 }
                 var timeAxis = viewModel.Project.timeAxis;
@@ -365,6 +349,75 @@ namespace OpenUtau.App.Controls {
                     }
                 }
             }
+        }
+
+        static HashSet<UPhoneme> BuildPhraseEndPhonemes(UVoicePart part, bool usePhonemeBars) {
+            var phraseEndPhonemes = new HashSet<UPhoneme>();
+            if (!usePhonemeBars || part.renderPhrases == null) {
+                return phraseEndPhonemes;
+            }
+            var phonemes = part.phonemes;
+            foreach (var phrase in part.renderPhrases) {
+                int phraseStart = phrase.position - part.position;
+                int phraseEnd = phraseStart + phrase.duration;
+                UPhoneme? last = null;
+                for (int i = 0; i < phonemes.Count; i++) {
+                    var ph = phonemes[i];
+                    if (ph.Parent.OverlapError) {
+                        continue;
+                    }
+                    int noteStart = ph.Parent.position;
+                    int noteEnd = ph.Parent.End;
+                    if (noteEnd <= phraseStart) {
+                        continue;
+                    }
+                    if (noteStart >= phraseEnd) {
+                        break;
+                    }
+                    last = ph;
+                }
+                if (last != null) {
+                    phraseEndPhonemes.Add(last);
+                }
+            }
+            if (phraseEndPhonemes.Count == 0 && phonemes.Count > 0) {
+                phraseEndPhonemes.Add(phonemes[phonemes.Count - 1]);
+            }
+            return phraseEndPhonemes;
+        }
+    }
+
+    /// <summary>Shared viewport helpers for phoneme render and hit-test.</summary>
+    static class PhonemeViewport {
+        /// <summary>Half-width of the DiffSinger timing-stick grab corridor (px each side).</summary>
+        public const double StickGrabHalfWidth = 5;
+        /// <summary>
+        /// Alias of the previous phoneme stops this many px before the next stick center,
+        /// so exactly 1px left of the stick line can show the resize cursor / be grabbed
+        /// without opening a wide steal zone between close neighbors.
+        /// </summary>
+        public const double StickCenterLeftCursorPx = 1;
+
+        /// <summary>
+        /// Binary search: first phoneme whose End is not entirely left of <paramref name="leftTick"/>.
+        /// Backs up a few entries for preutter that can extend left of position.
+        /// </summary>
+        public static int FirstIndexPossiblyVisible(IReadOnlyList<UPhoneme> phonemes, double leftTick) {
+            int count = phonemes.Count;
+            if (count == 0) {
+                return 0;
+            }
+            int lo = 0;
+            int hi = count;
+            while (lo < hi) {
+                int mid = (lo + hi) >> 1;
+                if (phonemes[mid].End < leftTick) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            return Math.Max(0, lo - 8);
         }
     }
 }

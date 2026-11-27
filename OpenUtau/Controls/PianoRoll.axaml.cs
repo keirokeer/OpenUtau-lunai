@@ -2195,6 +2195,8 @@ namespace OpenUtau.App.Controls {
                 return;
             }
             
+            // Alias first (as designed): keeps close neighboring sticks from stealing
+            // each other. Stick cursor corridor is the left edge reserved by HitTestAlias.
             var aliasHitInfo = ViewModel.NotesViewModel.HitTest.HitTestAlias(point.Position);
             if (aliasHitInfo.hit) {
                 ViewModel.MouseoverPhoneme(aliasHitInfo.phoneme);
@@ -2210,7 +2212,7 @@ namespace OpenUtau.App.Controls {
                 }
                 return;
             }
-            
+
             var hitInfo = ViewModel.NotesViewModel.HitTest.HitTestPhoneme(point.Position);
             if (hitInfo.hitPosition || hitInfo.hitPreutter || hitInfo.hitOverlap || hitInfo.hitAttackTime || hitInfo.hitReleaseTime) {
                 Cursor = ViewConstants.cursorSizeWE;
@@ -2218,7 +2220,7 @@ namespace OpenUtau.App.Controls {
                 ((IValueTip)this).HideValueTip();
                 return;
             }
-            
+
             ViewModel.MouseoverPhoneme(null);
             ((IValueTip)this).HideValueTip();
             Cursor = null;

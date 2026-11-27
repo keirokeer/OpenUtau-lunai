@@ -433,11 +433,19 @@ namespace OpenUtau.App.ViewModels {
             result.point = mousePos;
             double leftTick = viewModel.TickOffset - 480;
             double rightTick = leftTick + viewModel.ViewportTicks + 480;
-            foreach (var phoneme in part.phonemes) {
+            int startIndex = OpenUtau.App.Controls.PhonemeViewport.FirstIndexPossiblyVisible(part.phonemes, leftTick);
+            for (int pi = startIndex; pi < part.phonemes.Count; pi++) {
+                var phoneme = part.phonemes[pi];
                 double leftBound = timeAxis.MsPosToTickPos(phoneme.PositionMs - phoneme.preutter) - part.position;
                 double rightBound = phoneme.End;
                 var note = phoneme.Parent;
-                if (leftBound >= rightTick || rightBound <= leftTick || note.Error || note.OverlapError) {
+                if (rightBound <= leftTick) {
+                    continue;
+                }
+                if (leftBound >= rightTick) {
+                    break;
+                }
+                if (note.Error || note.OverlapError) {
                     continue;
                 }
                 Point point;
@@ -484,7 +492,7 @@ namespace OpenUtau.App.ViewModels {
                 }
                 point = viewModel.TickToneToPoint(phoneme.position, 0);
                 double xLeft = point.X;
-                // DiffSinger: use rect-based hit (10px wide strip centered on bar) within bar Y bounds for reliable grabbing
+                // DiffSinger: use rect-based hit (strip centered on bar) within bar Y bounds for reliable grabbing
                 if (Preferences.Default.DiffSingerPhonemePanelMode) {
                     double tagStripH = 0;
                     if (part.trackNo < viewModel.Project.tracks.Count) {
@@ -495,8 +503,8 @@ namespace OpenUtau.App.ViewModels {
                     }
                     double barY = tagStripH;
                     double barH = viewModel.PhonemePanelHeight;
-                    const double grabWidth = 5;
-                    var grabRect = new Rect(xLeft - grabWidth, barY, grabWidth * 2, barH);
+                    double grabHalf = OpenUtau.App.Controls.PhonemeViewport.StickGrabHalfWidth;
+                    var grabRect = new Rect(xLeft - grabHalf, barY, grabHalf * 2, barH);
                     if (grabRect.Contains(mousePos)) {
                         result.phoneme = phoneme;
                         result.hit = true;
@@ -525,13 +533,17 @@ namespace OpenUtau.App.ViewModels {
             double leftTick = viewModel.TickOffset - 480;
             double rightTick = leftTick + viewModel.ViewportTicks + 480;
             string langCode = PhonemeUIRender.getLangCode(part);
-            // TODO: Rewrite with a faster searching algorithm, such as binary search.
-            foreach (var phoneme in part.phonemes) {
+            int startIndex = OpenUtau.App.Controls.PhonemeViewport.FirstIndexPossiblyVisible(part.phonemes, leftTick);
+            for (int pi = startIndex; pi < part.phonemes.Count; pi++) {
+                var phoneme = part.phonemes[pi];
                 double leftBound = viewModel.Project.timeAxis.MsPosToTickPos(phoneme.PositionMs - phoneme.preutter) - part.position;
                 double rightBound = phoneme.End;
                 var note = phoneme.Parent;
-                if (leftBound >= rightTick || rightBound <= leftTick) {
+                if (rightBound <= leftTick) {
                     continue;
+                }
+                if (leftBound >= rightTick) {
+                    break;
                 }
                 if (note.OverlapError) {
                     continue;
@@ -550,12 +562,16 @@ namespace OpenUtau.App.ViewModels {
                     }
                     double barY = tagStripHeight;
                     double barHeight = viewModel.PhonemePanelHeight;
-                    const double leftEdgeWidth = 5;
+                    // Leave this stick's right half for grab (left edge inset), and 1px left of
+                    // the *next* stick center so the resize cursor hits the stick line itself.
+                    // The rest of the next stick's left half stays covered — avoids neighbor steals.
+                    double leftEdge = OpenUtau.App.Controls.PhonemeViewport.StickGrabHalfWidth;
+                    double nextStickLeftPx = OpenUtau.App.Controls.PhonemeViewport.StickCenterLeftCursorPx;
                     double xLeft = viewModel.TickToneToPoint(phoneme.position, 0).X;
                     double xRight = viewModel.TickToneToPoint(phoneme.End, 0).X;
-                    double w = Math.Max(0, xRight - xLeft - leftEdgeWidth);
-                    var tagRect = new Rect(xLeft + leftEdgeWidth, 0, w, tagStripHeight);
-                    var phonemeRect = new Rect(xLeft + leftEdgeWidth, barY, w, barHeight);
+                    double w = Math.Max(0, xRight - xLeft - leftEdge - nextStickLeftPx);
+                    var tagRect = new Rect(xLeft + leftEdge, 0, w, tagStripHeight);
+                    var phonemeRect = new Rect(xLeft + leftEdge, barY, w, barHeight);
                     if (tagRect.Contains(mousePos)) {
                         result.phoneme = phoneme;
                         result.hit = true;
