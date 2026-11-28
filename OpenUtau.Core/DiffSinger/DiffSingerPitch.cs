@@ -397,9 +397,10 @@ namespace OpenUtau.Core.DiffSinger
             Onnx.VerifyInputNames(pitchModel, pitchInputs);
             var pitchOutputs = pitchModel.Run(pitchInputs);
             var pitch_out = pitchOutputs.First().AsTensor<float>().ToArray();
-            // Head/tail/gap SP·AP frames are unvoiced: writing their model output into PITD
-            // draws wild diagonals (especially on Classic, where inter-note gaps are large).
-            var voiced = BuildVoicedMask(segments, ph_dur);
+            // Classic pitch-from-source only: SP/AP/gap frames as unvoiced avoid wild PITD
+            // diagonals across large Classic rests. Native DiffSinger leaves voiced null so
+            // SP/AP still receive generated pitch (user-expected for DS banks).
+            bool[]? voiced = remapPhoneme != null ? BuildVoicedMask(segments, ph_dur) : null;
             var tickScratch = new int[totalFrames];
             phrase.timeAxis.SampleMsToTickPos(startMs, frameMs, tickScratch.AsSpan());
             var ticks = new float[totalFrames];
@@ -412,7 +413,7 @@ namespace OpenUtau.Core.DiffSinger
                     ticks = ticks.Append((float)phrase.duration + 1).ToArray(),
                     tones = pitch_out.Append(pitch_out[^1]).ToArray(),
                     retakeMask = retakeNoteIndexes != null ? retake.Append(retake[^1]).ToArray() : null,
-                    voiced = voiced.Append(false).ToArray(),
+                    voiced = voiced != null ? voiced.Append(false).ToArray() : null,
                 };
             } else {
                 return new RenderPitchResult {
