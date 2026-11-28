@@ -670,16 +670,16 @@
               HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
               ClipToBounds="True" IsHitTestVisible="False">
         <Grid>
-          <Border Classes="tips" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="8"
-                IsVisible="{Binding NotesViewModel.ShowTips}">
+          <Border Classes="tips" Classes.visibleTips="{Binding NotesViewModel.ShowTips}"
+                HorizontalAlignment="Center" VerticalAlignment="Center" Padding="8">
             <TextBlock Classes="tips" Text="{DynamicResource tip.notes.basics}"/>
           </Border>
-          <Border Classes="tips" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0" Padding="8"
-                   IsVisible="{Binding NotesViewModel.ShowTips}">
+          <Border Classes="tips" Classes.visibleTips="{Binding NotesViewModel.ShowTips}"
+                   HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0" Padding="8">
             <TextBlock Classes="tips" Text="{DynamicResource tip.notes.zoomx}"/>
           </Border>
-          <Border Classes="tips" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="8"
-                   IsVisible="{Binding NotesViewModel.ShowTips}">
+          <Border Classes="tips" Classes.visibleTips="{Binding NotesViewModel.ShowTips}"
+                   HorizontalAlignment="Right" VerticalAlignment="Top" Padding="8">
             <TextBlock Classes="tips" Text="{DynamicResource tip.notes.zoomy}"/>
           </Border>
           <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="10,5" CornerRadius="8" ClipToBounds="True"
@@ -879,8 +879,8 @@
                      Text="{DynamicResource tip.exps.notsupported}"/>
           <Border HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                   ClipToBounds="True" IsHitTestVisible="False">
-            <Border Classes="tips" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="8"
-                    IsVisible="{Binding NotesViewModel.ShowTips}">
+            <Border Classes="tips" Classes.visibleTips="{Binding NotesViewModel.ShowTips}"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Padding="8">
               <TextBlock Classes="tips" Text="{DynamicResource tip.exps}"/>
             </Border>
           </Border>
