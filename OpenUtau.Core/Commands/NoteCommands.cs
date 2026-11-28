@@ -356,6 +356,28 @@ namespace OpenUtau.Core {
         }
     }
 
+    public class VibratoToVpitCommand : VibratoCommand {
+        readonly UNote note;
+        readonly bool newValue;
+        readonly bool oldValue;
+        public VibratoToVpitCommand(UVoicePart part, UNote note, bool vibratoToVpit) : base(part, note) {
+            this.note = note;
+            newValue = vibratoToVpit;
+            oldValue = note.vibratoToVpit;
+        }
+        public override string ToString() => "Vibrato to VPIT";
+        public override void Execute() {
+            lock (Part) {
+                note.vibratoToVpit = newValue;
+            }
+        }
+        public override void Unexecute() {
+            lock (Part) {
+                note.vibratoToVpit = oldValue;
+            }
+        }
+    }
+
     public class VibratoLengthCommand : VibratoCommand {
         readonly UNote note;
         readonly float newLength;

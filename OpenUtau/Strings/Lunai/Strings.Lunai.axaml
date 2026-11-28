@@ -27,6 +27,7 @@
   <system:String x:Key="dialogs.doublevocal.step.timings">Randomizing phoneme timings and warping pitch...</system:String>
   <system:String x:Key="context.note.acousticretake">Acoustic Retake</system:String>
   <system:String x:Key="shortcut.context.note.acousticretake">Acoustic Retake</system:String>
+  <system:String x:Key="pianoroll.menu.notes.vibratotovpit">Bind vibrato to vocoder pitch (VPIT)</system:String>
 
   <system:String x:Key="dialogs.about.close">Close</system:String>
   <system:String x:Key="dialogs.about.contributors.embedded">Showing the embedded contributor list.</system:String>

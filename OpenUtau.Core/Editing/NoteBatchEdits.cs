@@ -1100,4 +1100,40 @@ namespace OpenUtau.Core.Editing {
             docManager.ExecuteCmd(new PreRenderNotification(part, focusTick, force: true));
         }
     }
+
+    /// <summary>
+    /// Toggle DiffSinger "vibrato → VPIT" binding on notes. Vibrato stays editable;
+    /// when bound it modulates vocoder pitch instead of the acoustic F0.
+    /// </summary>
+    public class ToggleVibratoToVpit : BatchEdit {
+        public virtual string Name => "pianoroll.menu.notes.vibratotovpit";
+
+        public void Run(UProject project, UVoicePart part, List<UNote> selectedNotes, DocManager docManager) {
+            if (part.trackNo < 0 || part.trackNo >= project.tracks.Count) {
+                return;
+            }
+            var track = project.tracks[part.trackNo];
+            if (track.Singer is not { Found: true, SingerType: USingerType.DiffSinger }) {
+                return;
+            }
+            var notes = (selectedNotes.Count > 0 ? selectedNotes : part.notes.ToList())
+                .Where(n => n.vibrato.length > 0)
+                .ToList();
+            if (notes.Count == 0) {
+                return;
+            }
+            // Bind if any note is unbound; unbind only when all selected are already bound.
+            bool enable = notes.Any(n => !n.vibratoToVpit);
+            docManager.StartUndoGroup(Name, deferValidate: true);
+            try {
+                foreach (var note in notes) {
+                    if (note.vibratoToVpit != enable) {
+                        docManager.ExecuteCmd(new VibratoToVpitCommand(part, note, enable));
+                    }
+                }
+            } finally {
+                docManager.EndUndoGroup();
+            }
+        }
+    }
 }

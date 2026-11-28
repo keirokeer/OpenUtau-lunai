@@ -20,6 +20,11 @@ namespace OpenUtau.Core.Ustx {
         public string lyric = NotePresets.Default.DefaultLyric;
         public UPitch pitch;
         public UVibrato vibrato;
+        /// <summary>
+        /// DiffSinger: apply vibrato to VPIT (vocoder) instead of the main pitch
+        /// curve, so the acoustic model stays free of vibrato shake.
+        /// </summary>
+        public bool vibratoToVpit;
         public int tuning;
         [YamlMember(Alias = "phonemizer", ApplyNamingConventions = false)]
         public string? PhonemizerOverride { get; set; } = null;
@@ -258,6 +263,7 @@ namespace OpenUtau.Core.Ustx {
                 lyric = lyric,
                 pitch = pitch.Clone(),
                 vibrato = vibrato.Clone(),
+                vibratoToVpit = vibratoToVpit,
                 tuning = tuning,
                 PhonemizerOverride = PhonemizerOverride,
                 phonemeExpressions = phonemeExpressions.Select(exp => exp.Clone()).ToList(),

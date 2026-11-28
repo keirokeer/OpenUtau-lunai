@@ -28,6 +28,8 @@ namespace OpenUtau.Core.Pipeline {
         public readonly int Next;
         public readonly int Extends;
         public readonly VibratoSource Vibrato;
+        /// <summary>When true, vibrato modulates VPIT instead of the main pitch array.</summary>
+        public readonly bool VibratoToVpit;
         public readonly List<PitchPoint> PitchPoints;
 
         internal NoteSource(
@@ -48,6 +50,7 @@ namespace OpenUtau.Core.Pipeline {
             Next = next;
             Extends = extends;
             Vibrato = new VibratoSource(note.vibrato);
+            VibratoToVpit = note.vibratoToVpit;
             PitchPoints = note.pitch.data
                 .Select(p => new PitchPoint(p.X, p.Y, p.shape, p.autoCompleted))
                 .ToList();
