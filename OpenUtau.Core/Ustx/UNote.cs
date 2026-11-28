@@ -24,6 +24,7 @@ namespace OpenUtau.Core.Ustx {
         /// DiffSinger: apply vibrato to VPIT (vocoder) instead of the main pitch
         /// curve, so the acoustic model stays free of vibrato shake.
         /// </summary>
+        [YamlMember(DefaultValuesHandling = DefaultValuesHandling.OmitDefaults)]
         public bool vibratoToVpit;
         public int tuning;
         [YamlMember(Alias = "phonemizer", ApplyNamingConventions = false)]
