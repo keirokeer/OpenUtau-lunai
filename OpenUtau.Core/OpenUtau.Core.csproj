@@ -71,6 +71,8 @@
     <DefineConstants>$(DefineConstants);ONNXRUNTIME_CUDA</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(OpenUtauOnnxBackend)' == 'CudaWindows'">
+    <!-- Same Windows NAudio as DirectML: Wave.cs uses MediaFoundationReader under WINDOWS. -->
+    <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu.Windows" Version="1.23.2" />
   </ItemGroup>
   <!-- macOS Cpu backend: WebGPU plugin EP (needs ORT 1.31). Other Cpu targets keep 1.23.2. -->
