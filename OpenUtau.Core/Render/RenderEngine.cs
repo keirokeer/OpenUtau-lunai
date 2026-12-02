@@ -202,10 +202,15 @@ namespace OpenUtau.Core.Render {
             });
             task.ContinueWith(task => {
                 if (task.IsFaulted && !wait) {
-                    Log.Error(task.Exception.Flatten(), "Failed to render.");
-                    PlaybackManager.Inst.StopPlayback();
-                    var flatEx = task.Exception.Flatten();
+                    var flatEx = task.Exception!.Flatten();
                     var innerEx = flatEx.InnerExceptions.ToList();
+                    // A newer edit/prerender cancels this pass via Parallel.ForEach —
+                    // that is normal, not a user-facing render failure.
+                    if (innerEx.Count > 0 && innerEx.All(e => e is OperationCanceledException)) {
+                        return;
+                    }
+                    Log.Error(flatEx, "Failed to render.");
+                    PlaybackManager.Inst.StopPlayback();
                     if (innerEx.Count == 1 && innerEx[0] is MessageCustomizableException mce) {
                         DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(mce));
                     } else if (innerEx.Any(e => e is DllNotFoundException)) {

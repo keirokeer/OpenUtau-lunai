@@ -1676,9 +1676,12 @@ namespace OpenUtau.App.ViewModels {
                     MessageBus.Current.SendMessage(new NotesRefreshEvent());
                 }
             } else if (cmd is ExpCommand expCmd) {
-                // Non-silent deferred batches (e.g. bulk pitch) refresh once at group end.
-                // Silent live curve strokes still need coalesced paints while Validate is deferred.
-                if (!DocManager.Inst.IsDeferringValidate || expCmd.Silent) {
+                // Non-silent deferred batches (e.g. bulk MergedSetCurve) refresh once at group end.
+                // Silent live curve strokes and phoneme paints (CLR/VEL/…) still need
+                // coalesced ExpressionCanvas updates while Validate is deferred.
+                if (!DocManager.Inst.IsDeferringValidate
+                        || expCmd.Silent
+                        || expCmd is SetPhonemeExpressionCommand) {
                     MessageBus.Current.SendMessage(new NotesRefreshEvent());
                 }
             } else if (cmd is TrackCommand) {
