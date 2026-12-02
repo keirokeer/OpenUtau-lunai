@@ -906,4 +906,10 @@ OpenUtau 是一个开源项目, 旨在为 UTAU 用户社区提供现代的用户
   <system:String x:Key="welcome.recent">最近</system:String>
   <system:String x:Key="welcome.start">开始</system:String>
   <system:String x:Key="welcome.template">模板</system:String>
+  <system:String x:Key="dawintegration.autoconnect">自动连接</system:String>
+  <system:String x:Key="dawintegration.autoconnect.tooltip">DAW 中出现 OpenUtau Bridge 实例时立即自动连接，无需打开此窗口。项目需要先保存。在此处断开的插件会保持断开，直到它被重新加载。</system:String>
+  <system:String x:Key="dawintegration.connectall">全部连接</system:String>
+  <system:String x:Key="dawintegration.connectall.failed">有 {0} 个插件无法连接：{1}</system:String>
+  <system:String x:Key="tracks.searchsinger">搜索歌手</system:String>
+  <system:String x:Key="tracks.nosingermatch">没有匹配的歌手</system:String>
 </ResourceDictionary>

@@ -99,7 +99,6 @@
   <system:String x:Key="context.timeline.deltimesig">Удалить изменение метки такта</system:String>
 
   <system:String x:Key="dawintegration.caption">Интеграция с DAW</system:String>
-  <system:String x:Key="dawintegration.col.apiversion">API</system:String>
   <system:String x:Key="dawintegration.col.compatibility">Статус</system:String>
   <system:String x:Key="dawintegration.col.name">Плагин</system:String>
   <system:String x:Key="dawintegration.col.port">Порт</system:String>
@@ -138,7 +137,6 @@ OpenUtau стремится стать средой редактирования
   <system:String x:Key="dialogs.exportds.caption">Экспортировать скрипты DiffSinger</system:String>
   <system:String x:Key="dialogs.exportds.curves">Кривые</system:String>
   <system:String x:Key="dialogs.exportds.notrendered">Пожалуйста, отрендерите все партии перед экспортом.</system:String>
-  <system:String x:Key="dialogs.exportds.pitch">Pitch (f0)</system:String>
   <system:String x:Key="dialogs.exportds.variance">Выражения Variance</system:String>
   <system:String x:Key="dialogs.exportds.variance.hint">Включите тензорный кэш DiffSinger в параметрах, чтобы экспортировать кривые Variance. </system:String>
   <system:String x:Key="dialogs.importtracks.caption">Импортировать треки</system:String>
@@ -394,7 +392,6 @@ OpenUtau стремится стать средой редактирования
   <system:String x:Key="mixfx.library.save">Сохранить...</system:String>
   <system:String x:Key="mixfx.preset">Пресет</system:String>
   <system:String x:Key="mixfx.recommended">Применить настройки по умолчанию</system:String>
-  <system:String x:Key="mixfx.recommended.tip">Vocal Air + Gentle compression + Small Room</system:String>
 
   <system:String x:Key="notedefaults.lyric">Текст</system:String>
   <system:String x:Key="notedefaults.lyric.enter">Когда Enter</system:String>
@@ -686,7 +683,6 @@ OpenUtau стремится стать средой редактирования
   <system:String x:Key="prefs.cache.clearonquit">Очищать кэш при выходе</system:String>
   <system:String x:Key="prefs.cache.diffsingertensorcache">Тензорный кэш DiffSinger</system:String>
   <system:String x:Key="prefs.caption">Параметры</system:String>
-  <system:String x:Key="prefs.diffsinger">DiffSinger</system:String>
   <system:String x:Key="prefs.editing">Редактирование</system:String>
   <system:String x:Key="prefs.general">Общее</system:String>
   <system:String x:Key="prefs.note.restart">Примечание: пожалуйста, перезапустите OpenUtau после изменения этого пункта.</system:String>
@@ -707,8 +703,6 @@ OpenUtau стремится стать средой редактирования
   <system:String x:Key="prefs.playback.autoscrollmode.stationarycursor">Неподвижный курсор</system:String>
   <system:String x:Key="prefs.playback.backend">Звуковой бэкенд</system:String>
   <system:String x:Key="prefs.playback.backend.auto">Автоматический</system:String>
-  <system:String x:Key="prefs.playback.backend.mini">MiniAudio</system:String>
-  <system:String x:Key="prefs.playback.backend.sdl3">SDL 3</system:String>
   <system:String x:Key="prefs.playback.cursorposition">Поле автопрокрутки</system:String>
   <system:String x:Key="prefs.playback.device">Устройство воспроизведения</system:String>
   <system:String x:Key="prefs.playback.lockstarttime">На паузе</system:String>
@@ -739,7 +733,6 @@ OpenUtau стремится стать средой редактирования
   <system:String x:Key="prefs.rendering.threads.cpuwarn">Предупреждение: слишком большое количество потоков рендеринга может привести к медленной работе OpenUtau.</system:String>
   <system:String x:Key="prefs.rendering.threads.numthreads">Максимальное количество потоков рендеринга</system:String>
   <system:String x:Key="prefs.rendering.wavtool">Вавтул</system:String>
-  <system:String x:Key="prefs.utau">UTAU</system:String>
 
   <system:String x:Key="progress.cachecleared">Кэш очищен.</system:String>
   <system:String x:Key="progress.clearingcache">Очистка кэша...</system:String>
@@ -914,7 +907,6 @@ OpenUtau стремится стать средой редактирования
 
   <system:String x:Key="updater.caption">Проверка наличия обновлений</system:String>
   <system:String x:Key="updater.description">Открытая платформа синтеза вокала</system:String>
-  <system:String x:Key="updater.github">GitHub</system:String>
   <system:String x:Key="updater.releasenotes">Что нового</system:String>
   <system:String x:Key="updater.status.available">Доступно обновление {0}!</system:String>
   <system:String x:Key="updater.status.checking">Проверка наличия обновлений...</system:String>
@@ -937,4 +929,73 @@ OpenUtau стремится стать средой редактирования
   <system:String x:Key="welcome.start">Начать</system:String>
   <system:String x:Key="welcome.template">Шаблон</system:String>
 
+  <system:String x:Key="context.note.merge">Объединить ноты</system:String>
+  <system:String x:Key="dawintegration.guide.caps.1">Автоматически отслеживает каждое изменение — проект и каждая отрендеренная партия передаются плагину по мере вашей работы.</system:String>
+  <system:String x:Key="dawintegration.guide.caps.2">Один экземпляр плагина на каждую дорожку в DAW; выбрать, какой трек OpenUtau будет воспроизводиться через конкретный экземпляр, можно в окне плагина или на панели автоматизации DAW.</system:String>
+  <system:String x:Key="dawintegration.guide.caps.3">Синхронизация воспроизведения — позиция воспроизведения в OpenUtau следует за воспроизведением в вашей DAW.</system:String>
+  <system:String x:Key="dawintegration.guide.caps.4">Умный экспорт — при экспорте в DAW, процесс ожидает завершения рендера всех треков в OpenUtau, благодаря чему результат экспорта звучит в точности как при воспроизведении.</system:String>
+  <system:String x:Key="dawintegration.guide.caps.header">Что это может делать</system:String>
+  <system:String x:Key="dawintegration.guide.caption">Как использовать</system:String>
+  <system:String x:Key="dawintegration.guide.install.clap">Установить CLAP</system:String>
+  <system:String x:Key="dawintegration.guide.install.clap.reinstall">Переустановить CLAP</system:String>
+  <system:String x:Key="dawintegration.guide.install.done">Установлено в {0}. Повторно отсканируйте плагины в вашей DAW и нажмите &quot;Обновить&quot; здесь.</system:String>
+  <system:String x:Key="dawintegration.guide.install.downloading">Скачивание... {0}%</system:String>
+  <system:String x:Key="dawintegration.guide.install.extracting">Распаковка...</system:String>
+  <system:String x:Key="dawintegration.guide.install.failed">Установка не удалась: {0}</system:String>
+  <system:String x:Key="dawintegration.guide.install.header">Установить плагин (обнаружен на этом устройстве)</system:String>
+  <system:String x:Key="dawintegration.guide.install.preparing">Подготовка к скачиванию...</system:String>
+  <system:String x:Key="dawintegration.guide.install.vst3">Установить VST3</system:String>
+  <system:String x:Key="dawintegration.guide.install.vst3.reinstall">Переустановить VST3</system:String>
+  <system:String x:Key="dawintegration.guide.installed.no">Не установлен</system:String>
+  <system:String x:Key="dawintegration.guide.installed.ok">Установлен</system:String>
+  <system:String x:Key="dawintegration.guide.manual">Полная инструкция</system:String>
+  <system:String x:Key="dawintegration.guide.paths.linux">VST3: ~/.vst3
+CLAP: ~/.clap</system:String>
+  <system:String x:Key="dawintegration.guide.paths.mac">VST3: ~/Library/Audio/Plug-Ins/VST3
+CLAP: ~/Library/Audio/Plug-Ins/CLAP</system:String>
+  <system:String x:Key="dawintegration.guide.paths.win">VST3: C:\Program Files\Common Files\VST3
+CLAP: C:\Program Files\Common Files\CLAP
+Если нет прав администратора, используйте %LOCALAPPDATA%\Programs\Common\VST3 (или ...\CLAP).</system:String>
+  <system:String x:Key="dawintegration.guide.releases">Все релизы</system:String>
+  <system:String x:Key="dawintegration.guide.scope.1">Bridge работает только на одном компьютере, а ваша DAW должна поддерживать загрузку инструментов в формате VST3 или CLAP (REAPER, Cubase, FL Studio, Studio One, Ableton Live, Bitwig и тд)</system:String>
+  <system:String x:Key="dawintegration.guide.scope.2">Обе временные шкалы синхронизируются по абсолютному времени — установите одинаковый BPM для обоих проектов, чтобы такты совпадали.</system:String>
+  <system:String x:Key="dawintegration.guide.scope.3">OpenUtau предоставляет только сырой вокал, поэтому громкость, панорамирование (pan), отключение треков (mute) и эффекты нужно настраивать в микшере DAW.</system:String>
+  <system:String x:Key="dawintegration.guide.scope.header">Границы</system:String>
+  <system:String x:Key="dawintegration.guide.steps.header">Установка (три шага)</system:String>
+  <system:String x:Key="dawintegration.guide.what">OpenUtau Bridge это бесплатный плагин (VST3/CLAP) для вашей DAW. Он получает проект и отрендеренные аудио из OpenUtau и размещает их на таймлайне DAW: продолжайте работать в OpenUtau, а сводите в вашей DAW. Сам по себе плагин не генерирует звук и не требует дополнительной установки внутри OpenUtau.</system:String>
+  <system:String x:Key="dawintegration.none.installed">Плагин bridge установлен, но запущенный экземпляр не найден. Загрузите плагин OpenUtau Bridge на инструментальный трек в вашей DAW и нажмите &quot;Обновить&quot;.</system:String>
+  <system:String x:Key="debug.filter">Фильтр</system:String>
+  <system:String x:Key="debug.filter.level">Показан самый низкий уровень</system:String>
+  <system:String x:Key="debug.livereload">Автоматическое обновление пакетов</system:String>
+  <system:String x:Key="debug.livereload.tooltip">Пока это окно открыто, обновляйте JavaScript-фонемайзеры и темы каждый раз, когда вносите изменения в папку Dependencies.</system:String>
+  <system:String x:Key="debug.packages">Пакеты</system:String>
+  <system:String x:Key="debug.packages.createphonemizer">Создать новый фонемайзер...</system:String>
+  <system:String x:Key="languages.fi">Финский</system:String>
+  <system:String x:Key="languages.uk">Украинский</system:String>
+  <system:String x:Key="pianoroll.toggle.livepitch.fast">Live Питч (быстрый): автоматически пересоздает DiffSinger питч после внесения изменений (быстрее)</system:String>
+  <system:String x:Key="pianoroll.toggle.livepitch.normal">Live Питч (обычный): автоматически пересоздает DiffSinger питч после внесения изменений</system:String>
+  <system:String x:Key="pianoroll.toggle.mergephrases">Авто-объединение близких фраз (DiffSinger)</system:String>
+  <system:String x:Key="prefs.appearance.customfont">Шрифт интерфейса</system:String>
+  <system:String x:Key="prefs.appearance.customfont.family">Семейство шрифтов</system:String>
+  <system:String x:Key="prefs.appearance.customfont.none">По умолчанию</system:String>
+  <system:String x:Key="prefs.appearance.customfont.notes">Использовать шрифт интерфейса в нотах</system:String>
+  <system:String x:Key="prefs.appearance.customfont.select">Выбрать шрифт TrueType или OpenType</system:String>
+  <system:String x:Key="prefs.appearance.reduceanimations">Уменьшить количество анимаций</system:String>
+  <system:String x:Key="prefs.appearance.renderbackground">Показывать статус рендера на фоне трека</system:String>
+  <system:String x:Key="prefs.channel">Канал обновлений</system:String>
+  <system:String x:Key="prefs.channel.alpha">Альфа</system:String>
+  <system:String x:Key="prefs.channel.beta">Бета</system:String>
+  <system:String x:Key="prefs.channel.stable">Стабильный</system:String>
+  <system:String x:Key="prefs.general.sinewhennosinger">Проигрывать простой тон, если вокалист не выбран</system:String>
+  <system:String x:Key="prefs.placeholdertext.none">(Пусто)</system:String>
+  <system:String x:Key="prefs.playback.metronome">Метроном</system:String>
+  <system:String x:Key="prefs.playback.metronome.highfrequency">Высокие частоты метронома</system:String>
+  <system:String x:Key="prefs.playback.metronome.lowfrequency">Низкие частоты метронома</system:String>
+  <system:String x:Key="prefs.playback.metronome.volume">Громкость метронома</system:String>
+  <system:String x:Key="prefs.rendering.mergephrases">Время объединения фраз (в секундах)</system:String>
+  <system:String x:Key="themeeditor.cancel">Отменить</system:String>
+  <system:String x:Key="themeeditor.save">Сохранить</system:String>
+  <system:String x:Key="tip.playback.loop">Зациклить воспроизведение</system:String>
+  <system:String x:Key="warnings.singers.duplicate">Duplicate voicebank folder &quot;{0}&quot;</system:String>
+  <system:String x:Key="yamleditor.unknownkey">Unknown key &quot;{0}&quot;, which OpenUtau ignores. Check the spelling.</system:String>
 </ResourceDictionary>

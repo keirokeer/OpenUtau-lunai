@@ -841,4 +841,11 @@ Umum
   <system:String x:Key="welcome.recent">Baru saja</system:String>
   <system:String x:Key="welcome.start">Mulai</system:String>
   <system:String x:Key="welcome.template">Templat</system:String>
+  <system:String x:Key="dawintegration.autoconnect">Hubungkan otomatis</system:String>
+  <system:String x:Key="dawintegration.autoconnect.tooltip">Hubungkan setiap instance OpenUtau Bridge begitu muncul di DAW, tanpa membuka jendela ini. Proyek harus disimpan dulu. Plugin yang diputus di sini tetap terputus sampai dimuat ulang.</system:String>
+  <system:String x:Key="dawintegration.connectall">Hubungkan semua</system:String>
+  <system:String x:Key="dawintegration.connectall.failed">{0} plugin tidak dapat dihubungkan: {1}</system:String>
+  <system:String x:Key="tracks.searchsinger">Telusuri penyanyi</system:String>
+  <system:String x:Key="tracks.nosingermatch">Tak ada voicebank yang cocok</system:String>
+  <system:String x:Key="dawintegration.guide.step3">3. Buka OpenUtau, simpan project kamu, lalu balik ke DAW: Refresh, pilih plugin, Connect.</system:String>
 </ResourceDictionary>

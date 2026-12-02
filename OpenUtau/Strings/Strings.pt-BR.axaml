@@ -841,4 +841,11 @@ Geral
   <system:String x:Key="welcome.recent">Recente</system:String>
   <system:String x:Key="welcome.start">Início</system:String>
   <system:String x:Key="welcome.template">Modelo</system:String>
+  <system:String x:Key="dawintegration.autoconnect">Conectar automaticamente</system:String>
+  <system:String x:Key="dawintegration.autoconnect.tooltip">Conecta cada instância do OpenUtau Bridge assim que ela aparece no DAW, sem abrir esta janela. O projeto precisa estar salvo. Um plugin desconectado aqui continua desconectado até ser carregado de novo.</system:String>
+  <system:String x:Key="dawintegration.connectall">Conectar todos</system:String>
+  <system:String x:Key="dawintegration.connectall.failed">{0} plugin(s) não puderam ser conectados: {1}</system:String>
+  <system:String x:Key="tracks.searchsinger">Procurar cantores</system:String>
+  <system:String x:Key="tracks.nosingermatch">Nenhum cantor que combine</system:String>
+  <system:String x:Key="dawintegration.guide.step3">3. Abra OpenUtau, salve seu projeto, então volte aqui: Recarregar, selecione o plugin, Conectar.</system:String>
 </ResourceDictionary>

@@ -98,31 +98,9 @@
   <system:String x:Key="context.timeline.deltempo">Видалити зміну темпу на {0}</system:String>
   <system:String x:Key="context.timeline.deltimesig">Видалити зміну тактового розміру</system:String>
 
-  <system:String x:Key="dawintegration.caption">DAW Integration</system:String>
-  <system:String x:Key="dawintegration.col.apiversion">API</system:String>
-  <system:String x:Key="dawintegration.col.compatibility">Status</system:String>
-  <system:String x:Key="dawintegration.col.name">Plugin</system:String>
-  <system:String x:Key="dawintegration.col.port">Port</system:String>
-  <system:String x:Key="dawintegration.col.state">Connection</system:String>
-  <system:String x:Key="dawintegration.compatible">Compatible</system:String>
-  <system:String x:Key="dawintegration.connect">Connect</system:String>
-  <system:String x:Key="dawintegration.connected">Connected to {0}.</system:String>
-  <system:String x:Key="dawintegration.connecting">Connecting...</system:String>
-  <system:String x:Key="dawintegration.disconnect">Disconnect</system:String>
-  <system:String x:Key="dawintegration.disconnected">Not connected.</system:String>
-  <system:String x:Key="dawintegration.hint">Connect to a DAW plugin listening on this machine. Editing stays in OpenUtau; the plugin receives the project and the rendered audio.</system:String>
-  <system:String x:Key="dawintegration.incompatible">Unsupported API version</system:String>
-  <system:String x:Key="dawintegration.lost">Connection lost: {0}</system:String>
+  <system:String x:Key="dawintegration.caption">Інтеграція в DAW</system:String>
+  <system:String x:Key="dawintegration.col.name">Плагін</system:String>
   <system:String x:Key="dawintegration.none">No DAW plugin found. Start the OpenUtau plugin in your DAW, then refresh.</system:String>
-  <system:String x:Key="dawintegration.reconnecting">Reconnecting to {0}...</system:String>
-  <system:String x:Key="dawintegration.refresh">Refresh</system:String>
-  <system:String x:Key="dawintegration.unsavedproject">The project has not been saved yet. Save the project first, then connect the DAW plugin — an unsaved project cannot be sent to the DAW.</system:String>
-  <system:String x:Key="dawintegration.bpmmismatch">The DAW project's tempo does not match this project's tempo. The two timelines will only agree in seconds, not in bars — align the tempos to keep them in sync.</system:String>
-  <system:String x:Key="dawintegration.state.connected">Connected</system:String>
-  <system:String x:Key="dawintegration.state.connecting">Connecting</system:String>
-  <system:String x:Key="dawintegration.state.reconnecting">Reconnecting</system:String>
-  <system:String x:Key="dawintegration.state.free">Not connected</system:String>
-  <system:String x:Key="dawintegration.connected.count">Connected to {0} plugin(s).</system:String>
 
   <system:String x:Key="debug.clear">Очистити</system:String>
   <system:String x:Key="debug.copylog">Скопіювати звіт</system:String>
@@ -351,7 +329,6 @@
   <system:String x:Key="menu.project.remaptimeaxis">Редагувати Темп (зі збереженням тривалості нот)</system:String>
   <system:String x:Key="menu.tools">Інструменти</system:String>
   <system:String x:Key="menu.tools.clearcache">Очистити Кеш</system:String>
-  <system:String x:Key="menu.tools.dawintegration">DAW Integration...</system:String>
   <system:String x:Key="menu.tools.debugwindow">Вікно Налагодження</system:String>
   <system:String x:Key="menu.tools.dependency.install">Встановити Залежність (.oudep)...</system:String>
   <system:String x:Key="menu.tools.fullscreen">Повний Екран</system:String>
@@ -383,13 +360,9 @@
   <system:String x:Key="mergevoicebank.setvoicecolor">Встановити нові імена для кольорів голосу (відображено у виразі CLR).</system:String>
   <system:String x:Key="mergevoicebank.title">Злити войсбанки</system:String>
 
-  <system:String x:Key="mixfx.applyonexport">Apply when exporting mixdown</system:String>
-  <system:String x:Key="mixfx.caption">Track Polish</system:String>
-  <system:String x:Key="mixfx.enabled">Enable on this track</system:String>
   <system:String x:Key="mixfx.library">Бібліотека</system:String>
   <system:String x:Key="mixfx.library.default">Стандартне</system:String>
   <system:String x:Key="mixfx.library.delete">Видалити</system:String>
-  <system:String x:Key="mixfx.library.placeholder">Select a saved preset...</system:String>
   <system:String x:Key="mixfx.library.save">Зберегти...</system:String>
   <system:String x:Key="mixfx.preset">Шаблон</system:String>
   <system:String x:Key="mixfx.recommended">Застосувати Стардартні Налаштування</system:String>
@@ -430,28 +403,21 @@
   <system:String x:Key="noteproperty.tuning">Детюн</system:String>
   <system:String x:Key="noteproperty.vibratoenable">Увімкнути</system:String>
 
-  <system:String x:Key="oto.alias">Alias</system:String>
   <system:String x:Key="oto.color">Колір</system:String>
-  <system:String x:Key="oto.consonant">Consonant</system:String>
-  <system:String x:Key="oto.cutoff">Cutoff</system:String>
   <system:String x:Key="oto.edit.consonant">Встановити Consonant</system:String>
   <system:String x:Key="oto.edit.cutoff">Встановити Cutoff</system:String>
   <system:String x:Key="oto.edit.offset">Встановити Offset</system:String>
   <system:String x:Key="oto.edit.overlap">Встановити Overlap</system:String>
   <system:String x:Key="oto.edit.preutter">Встановити Preutter</system:String>
   <system:String x:Key="oto.file">Файл</system:String>
-  <system:String x:Key="oto.offset">Offset</system:String>
-  <system:String x:Key="oto.overlap">Overlap</system:String>
   <system:String x:Key="oto.phonetic">Фонема</system:String>
   <system:String x:Key="oto.prefix">Префікс</system:String>
-  <system:String x:Key="oto.preutter">Preutter</system:String>
   <system:String x:Key="oto.set">Сет</system:String>
   <system:String x:Key="oto.suffix">Суфікс</system:String>
 
   <system:String x:Key="packages.caption">Пакети</system:String>
   <system:String x:Key="packages.col.action">Дія</system:String>
   <system:String x:Key="packages.col.developer">Розробник</system:String>
-  <system:String x:Key="packages.col.id">Id</system:String>
   <system:String x:Key="packages.col.installed">Встановлено</system:String>
   <system:String x:Key="packages.col.name">Назва</system:String>
   <system:String x:Key="packages.col.version">Версія</system:String>
@@ -538,7 +504,6 @@
   <system:String x:Key="pianoroll.menu.plugin.reload">Перезавантажити</system:String>
   <system:String x:Key="pianoroll.menu.reset">Скинути</system:String>
   <system:String x:Key="pianoroll.menu.searchnote">Пошук Нот</system:String>
-  <system:String x:Key="pianoroll.menu.searchnote.alias">Alias</system:String>
   <system:String x:Key="pianoroll.menu.searchnote.all">Виділити Всі</system:String>
   <system:String x:Key="pianoroll.menu.searchnote.close">Закрити</system:String>
   <system:String x:Key="pianoroll.menu.searchnote.next">Далі</system:String>
@@ -553,7 +518,6 @@
   <system:String x:Key="pianoroll.toggle.finalpitch">Відображення Кінцевого Пітчу (R)</system:String>
   <system:String x:Key="pianoroll.toggle.noteparams">Відображення Параметрів Нот (\)</system:String>
   <system:String x:Key="pianoroll.toggle.hidepianoroll">Сховати фортепіанну доріжку</system:String>
-  <system:String x:Key="pianoroll.toggle.overwritepitch">Toggle Overwrite Pitch Mode</system:String>
   <system:String x:Key="pianoroll.toggle.phoneme">Відображення Фонем (O)</system:String>
   <system:String x:Key="pianoroll.toggle.phonemizer">Переглянути Теги Фонемайзера</system:String>
   <system:String x:Key="pianoroll.toggle.pitch">Відображення Кривих Пітчу (I)</system:String>
@@ -564,28 +528,6 @@
   <system:String x:Key="pianoroll.toggle.tone">Програвання Тону Ноти (Y)</system:String>
   <system:String x:Key="pianoroll.toggle.vibrato">Відображення Вібрато (U)</system:String>
   <system:String x:Key="pianoroll.toggle.waveform">Відображення Форм Хвилі (W)</system:String>
-  <system:String x:Key="pianoroll.tool.curve.cursor">Cursor Tool
-    Left click to select</system:String>
-  <system:String x:Key="pianoroll.tool.curve.pen">Pen Tool
-    Left click to draw
-    Right click to reset</system:String>
-  <system:String x:Key="pianoroll.tool.curve.line">Line Tool
-    Left click to draw (draw straight line)
-    Right click to reset</system:String>
-  <system:String x:Key="pianoroll.tool.curve.eraser">Eraser Tool
-    Click to reset</system:String>
-  <system:String x:Key="pianoroll.tool.curve.verticalstretch">Vertical Stretch Tool
-    Left click to stretch the curve vertically
-    Right click to reset</system:String>
-  <system:String x:Key="pianoroll.tool.curve.horizontalstretch">Horizontal Stretch Tool
-    Left click to stretch the curve horizontally
-    Right click to reset</system:String>
-  <system:String x:Key="pianoroll.tool.curve.verticalshift">Vertical Shift Tool
-    Left click to move the curve vertically
-    Right click to reset</system:String>
-  <system:String x:Key="pianoroll.tool.curve.horizontalshift">Horizontal Shift Tool
-    Left click to move the curve horizontally
-    Right click to reset</system:String>
   <system:String x:Key="pianoroll.tool.drawpitch">Малювання тону (Shift + 1)
     ЛКМ, щоб малювати
     ПКМ, щоб скинути
@@ -603,33 +545,10 @@
   <system:String x:Key="pianoroll.tool.penv2">Ручка (2)
     ЛКМ, для малювання
     Затисніть Ctrl, для виділення</system:String>
-  <system:String x:Key="pianoroll.tool.pitchesinewave">Pitch Sine Wave Tool (Shift + 4)
-    Drag to draw sine wave, release to enter adjusting mode
-    Move mouse to adjust wavelength and amplitude, click to apply
-    Right click to reset
-    Hold Ctrl to select</system:String>
-  <system:String x:Key="pianoroll.tool.pitchline">Pitch Line Tool (Shift + 2)
-    Left click to draw straight line
-    Right click to reset
-    Hold Ctrl to select</system:String>
-  <system:String x:Key="pianoroll.tool.pitchscurve">Pitch S-Curve Tool (Shift + 3)
-    Drag to draw S-curve, release to enter adjusting mode
-    Move mouse to tune S-curve strength, click to apply
-    Right click to reset
-    Hold Ctrl to select</system:String>
-  <system:String x:Key="pianoroll.tool.pitchsmoothen">Pitch Smoothen Tool (Shift + 5)
-    Left click to smoothen pitch
-    Right click to reset
-    Hold Ctrl to select</system:String>
   <system:String x:Key="pianoroll.tool.selectionv2">Виділення (1)</system:String>
-  <system:String x:Key="pianoroll.tooltip.attack">Attack time delta</system:String>
-  <system:String x:Key="pianoroll.tooltip.overlap">Overlap</system:String>
-  <system:String x:Key="pianoroll.tooltip.preutter">Preutter</system:String>
-  <system:String x:Key="pianoroll.tooltip.release">Release time delta</system:String>
 
   <system:String x:Key="prefs.advanced">Розширені</system:String>
   <system:String x:Key="prefs.advanced.beta">Бета</system:String>
-  <system:String x:Key="prefs.advanced.defaultsnapcurve">Snap curves by default</system:String>
   <system:String x:Key="prefs.advanced.lyricshelper">Помічник зі Словами</system:String>
   <system:String x:Key="prefs.advanced.lyricshelper.brackets">Помічник зі Словами Додає Дужки</system:String>
   <system:String x:Key="prefs.advanced.rememberfiletypes">Запам'ятати цей тип файлів у &quot;Відкрити Нещодавні&quot;</system:String>
@@ -659,7 +578,7 @@
   <system:String x:Key="prefs.appearance.notehoverglow">Підсвічування нот</system:String>
   <system:String x:Key="prefs.appearance.playbacknotehighlight">Фарбування нот при відтворенні</system:String>
   <system:String x:Key="prefs.appearance.playbacknotebounce">Підстрибування нот при відтворенні</system:String>
-  <system:String x:Key="prefs.appearance.detachpianoroll">Show piano roll in separate window</system:String>
+  <system:String x:Key="prefs.appearance.detachpianoroll">Показувати фортепіанну доріжку в окремому вікні</system:String>
   <system:String x:Key="prefs.appearance.showicon">Показувати іконку на фортепіанній доріжці</system:String>
   <system:String x:Key="prefs.appearance.showportrait">Показувати портрет на фортепіанній доріжці</system:String>
   <system:String x:Key="prefs.appearance.sortorder">Мова показу імені співака</system:String>
@@ -671,7 +590,6 @@
   <system:String x:Key="prefs.cache.clearonquit">Очищати кеш на виході</system:String>
   <system:String x:Key="prefs.cache.diffsingertensorcache">Tensor-кеш DiffSinger</system:String>
   <system:String x:Key="prefs.caption">Налаштування</system:String>
-  <system:String x:Key="prefs.diffsinger">DiffSinger</system:String>
   <system:String x:Key="prefs.editing">Редагування</system:String>
   <system:String x:Key="prefs.general">Загальні</system:String>
   <system:String x:Key="prefs.note.restart">Примітка: після зміни цього налаштування, будь ласка, перезапустіть OpenUtau.</system:String>
@@ -692,8 +610,6 @@
   <system:String x:Key="prefs.playback.autoscrollmode.stationarycursor">Стаціонарний Курсор</system:String>
   <system:String x:Key="prefs.playback.backend">Аудіосистема</system:String>
   <system:String x:Key="prefs.playback.backend.auto">Автоматично</system:String>
-  <system:String x:Key="prefs.playback.backend.mini">MiniAudio</system:String>
-  <system:String x:Key="prefs.playback.backend.sdl3">SDL 3</system:String>
   <system:String x:Key="prefs.playback.cursorposition">Відступ Автоматичного Прокручування</system:String>
   <system:String x:Key="prefs.playback.device">Пристрій відтворення</system:String>
   <system:String x:Key="prefs.playback.lockstarttime">При Паузі</system:String>
@@ -724,7 +640,6 @@
   <system:String x:Key="prefs.rendering.threads.cpuwarn">Попередження: надто багато потоків рендеру можуть сповільнити роботу OpenUtau.</system:String>
   <system:String x:Key="prefs.rendering.threads.numthreads">Максимальна к-сть потоків рендеру</system:String>
   <system:String x:Key="prefs.rendering.wavtool">Вавтул</system:String>
-  <system:String x:Key="prefs.utau">UTAU</system:String>
 
   <system:String x:Key="progress.cachecleared">Кеш очищено.</system:String>
   <system:String x:Key="progress.clearingcache">Очищення кешу...</system:String>
@@ -869,7 +784,6 @@
   <system:String x:Key="tracks.duplicatesettings">Зробити Дублікат Параметрів Доріжки</system:String>
   <system:String x:Key="tracks.favorite">Обрані</system:String>
   <system:String x:Key="tracks.installsinger">Встановити співака</system:String>
-  <system:String x:Key="tracks.mixfx">Track Polish...</system:String>
   <system:String x:Key="tracks.more">Більше</system:String>
   <system:String x:Key="tracks.movedown">Перемістити Вниз</system:String>
   <system:String x:Key="tracks.moveup">Перемістити Вверх</system:String>
@@ -894,7 +808,6 @@
 
   <system:String x:Key="updater.caption">Перевірити Наявність Оновлень</system:String>
   <system:String x:Key="updater.description">Відкрита платформа для синтезу співу</system:String>
-  <system:String x:Key="updater.github">GitHub</system:String>
   <system:String x:Key="updater.status.available">Доступне оновлення v{0}!</system:String>
   <system:String x:Key="updater.status.checking">Перевірка наявності оновлень...</system:String>
   <!--<system:String x:Key="updater.status.installing">Installing update...</system:String>-->
@@ -916,4 +829,28 @@
   <system:String x:Key="welcome.start">Почати</system:String>
   <system:String x:Key="welcome.template">Шаблони</system:String>
 
+  <system:String x:Key="dawintegration.guide.paths.linux">VST3: ~/.vst3
+CLAP: ~/.clap</system:String>
+  <system:String x:Key="dawintegration.guide.paths.mac">VST3: ~/Library/Audio/Plug-Ins/VST3
+CLAP: ~/Library/Audio/Plug-Ins/CLAP</system:String>
+  <system:String x:Key="dawintegration.guide.paths.win">VST3: C:\Program Files\Common Files\VST3
+CLAP: C:\Program Files\Common Files\CLAP
+No administrator rights? Use %LOCALAPPDATA%\Programs\Common\VST3 (or ...\CLAP) instead.</system:String>
+  <system:String x:Key="debug.livereload.tooltip">While this window is open, reload JavaScript phonemizers and themes when a file in the Dependencies folder changes.</system:String>
+  <system:String x:Key="pianoroll.toggle.livepitch.fast">Live Пітч (швидкий): автоматично повторно генерує пітч DiffSinger після редагування (найшвидший)</system:String>
+  <system:String x:Key="pianoroll.toggle.livepitch.normal">Live Пітч (звичайний): автоматично повторно генерує пітч DiffSinger після редагування</system:String>
+  <system:String x:Key="pianoroll.toggle.mergephrases">Auto-merge nearby phrases (DiffSinger)</system:String>
+  <system:String x:Key="prefs.channel">Канал оновлень</system:String>
+  <system:String x:Key="prefs.channel.alpha">Альфа</system:String>
+  <system:String x:Key="prefs.channel.beta">Бета</system:String>
+  <system:String x:Key="prefs.channel.stable">Стабільний</system:String>
+  <system:String x:Key="prefs.playback.metronome">Метроном</system:String>
+  <system:String x:Key="prefs.playback.metronome.highfrequency">Вища частота метронома</system:String>
+  <system:String x:Key="prefs.playback.metronome.lowfrequency">Нижча частота метронома</system:String>
+  <system:String x:Key="prefs.playback.metronome.volume">Гучність метронома</system:String>
+  <system:String x:Key="themeeditor.cancel">Скасувати</system:String>
+  <system:String x:Key="themeeditor.save">Зберегти</system:String>
+  <system:String x:Key="tip.playback.loop">Зациклювати відтворення</system:String>
+  <system:String x:Key="warnings.singers.duplicate">Duplicate voicebank folder &quot;{0}&quot;</system:String>
+  <system:String x:Key="yamleditor.unknownkey">Unknown key &quot;{0}&quot;, which OpenUtau ignores. Check the spelling.</system:String>
 </ResourceDictionary>

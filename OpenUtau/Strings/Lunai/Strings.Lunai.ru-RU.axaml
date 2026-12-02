@@ -130,6 +130,14 @@
   <system:String x:Key="lunai.outdated">Устаревшая версия</system:String>
   <system:String x:Key="lunai.refresh">Обновить</system:String>
   <system:String x:Key="lunai.search">Поиск...</system:String>
+  <system:String x:Key="tracks.searchsinger">Поиск певцов</system:String>
+  <system:String x:Key="tracks.nosingermatch">Певцов не найдено</system:String>
+  <system:String x:Key="dawintegration.autoconnect">Подключать автоматически</system:String>
+  <system:String x:Key="dawintegration.autoconnect.tooltip">Подключать каждый экземпляр OpenUtau Bridge сразу, как только он появится в DAW, без открытия этого окна. Проект нужно сначала сохранить. Плагин, отключённый здесь, остаётся отключённым, пока его снова не загрузят.</system:String>
+  <system:String x:Key="dawintegration.connectall">Подключить все</system:String>
+  <system:String x:Key="dawintegration.connectall.failed">Не удалось подключить {0} плагин(ов): {1}</system:String>
+  <system:String x:Key="menu.file.exportmixdownrange">Свести выбранный диапазон в WAV</system:String>
+  <system:String x:Key="menu.file.exportwavrangeto">Экспорт WAV выбранного диапазона в...</system:String>
   <system:String x:Key="lunai.section.installed">Установленные</system:String>
   <system:String x:Key="lunai.section.notinstalled">Не установленные</system:String>
   <system:String x:Key="lunai.section.updatesavailable">Доступны обновления</system:String>

@@ -468,10 +468,12 @@ Do you want to continue by splitting at the nearest position after current playh
   <system:String x:Key="menu.file.exportds">Export DiffSinger Scripts To</system:String>
   <system:String x:Key="menu.file.exportmidi">Export Midi File</system:String>
   <system:String x:Key="menu.file.exportmixdown">Mixdown To Wav File</system:String>
+  <system:String x:Key="menu.file.exportmixdownrange">Mixdown Selected Range To Wav File</system:String>
   <system:String x:Key="menu.file.exportproject">Export Project</system:String>
   <system:String x:Key="menu.file.exportust">Export Ust Files</system:String>
   <system:String x:Key="menu.file.exportustto">Export Ust Files To...</system:String>
   <system:String x:Key="menu.file.exportwav">Export Wav Files</system:String>
+  <system:String x:Key="menu.file.exportwavrangeto">Export Wav Files Of Selected Range To...</system:String>
   <system:String x:Key="menu.file.exportwavto">Export Wav Files To...</system:String>
   <system:String x:Key="menu.file.importaudio">Import Audio...</system:String>
   <system:String x:Key="menu.file.importmidi">Import Midi...</system:String>
@@ -1131,4 +1133,10 @@ Rename the ignored folder to load it.</system:String>
   <system:String x:Key="yamleditor.value">Value: {0}</system:String>
   <system:String x:Key="yamleditor.warnings">Warnings: {0}. OpenUtau ignores these parts; you can still save.</system:String>
   <system:String x:Key="yamleditor.wrongtype">Expected {0}.</system:String>
+  <system:String x:Key="dawintegration.autoconnect">Connect automatically</system:String>
+  <system:String x:Key="dawintegration.autoconnect.tooltip">Connect every OpenUtau Bridge instance as soon as it appears in the DAW, without opening this window. The project has to be saved first. A plugin you disconnect here stays disconnected until it is loaded again.</system:String>
+  <system:String x:Key="dawintegration.connectall">Connect all</system:String>
+  <system:String x:Key="dawintegration.connectall.failed">{0} plugin(s) could not be connected: {1}</system:String>
+  <system:String x:Key="tracks.nosingermatch">No matching singer</system:String>
+  <system:String x:Key="tracks.searchsinger">Search singers</system:String>
 </ResourceDictionary>
