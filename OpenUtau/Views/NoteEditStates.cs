@@ -147,6 +147,8 @@ namespace OpenUtau.App.Views {
         private int startPosition;
         private PinPhonemesCommand? pinPhonemes;
         private bool duplicated = true;
+        private bool playTone;
+        private int activeTone;
         protected override bool ShowValueTip => false;
         protected override string? commandNameKey => commandNameKeyLocal;
         private string commandNameKeyLocal = "command.note.move";
@@ -158,6 +160,7 @@ namespace OpenUtau.App.Views {
             UNote note,
             bool duplicate = false) : base(control, vm, valueTip) {
             this.note = note;
+            this.playTone = vm.NotesViewModel.PlayTone;
             if (duplicate) {
                 this.duplicated = false;
                 commandNameKeyLocal = "command.note.duplicate";
@@ -172,6 +175,13 @@ namespace OpenUtau.App.Views {
             var notesVm = vm.NotesViewModel;
             xOffset = point.X - notesVm.TickToneToPoint(note.position, 0).X;
             startPosition = note.position;
+            if (playTone) {
+                if (PlaybackManager.Inst.PlayingMaster) {
+                    PlaybackManager.Inst.StopPlayback();
+                }
+                activeTone = note.tone;
+                PlaybackManager.Inst.PlayTone(MusicMath.ToneToFreq(note.tone));
+            }
         }
         public override void Update(IPointer pointer, Point point) {
             var delta = point - startPoint;
@@ -215,6 +225,15 @@ namespace OpenUtau.App.Views {
             }
             deltaTick = Math.Clamp(deltaTick, minDeltaTick, maxDeltaTick);
 
+            if (playTone) {
+                int tone = notesVm.PointToTone(point);
+                if (activeTone != tone) {
+                    PlaybackManager.Inst.EndTone(MusicMath.ToneToFreq(activeTone));
+                    PlaybackManager.Inst.PlayTone(MusicMath.ToneToFreq(tone));
+                    activeTone = tone;
+                }
+            }
+
             if (deltaTone == 0 && deltaTick == 0) {
                 return;
             }
@@ -241,6 +260,9 @@ namespace OpenUtau.App.Views {
         public override void End(IPointer pointer, Point point) {
             base.End(pointer, point);
             pinPhonemes?.Release();
+            if (playTone) {
+                PlaybackManager.Inst.EndTone(MusicMath.ToneToFreq(activeTone));
+            }
         }
     }
 
@@ -947,7 +969,12 @@ namespace OpenUtau.App.Views {
             this.mouseButton = mouseButton;
         }
         public override void Begin(IPointer pointer, Point point) {
-            base.Begin(pointer, point);
+            pointer.Capture(control);
+            startPoint = point;
+            DocManager.Inst.StartUndoGroup(commandNameKey, deferValidate: true);
+            if (ShowValueTip) {
+                valueTip.ShowValueTip();
+            }
             lastPoint = point;
         }
         public override void Update(IPointer pointer, Point point) {
@@ -1855,7 +1882,12 @@ namespace OpenUtau.App.Views {
             drawsOverride = PitchTarget.DrawsOverride(vm.NotesViewModel);
         }
         public override void Begin(IPointer pointer, Point point) {
-            base.Begin(pointer, point);
+            pointer.Capture(control);
+            startPoint = point;
+            // Same as expression curve drag: defer Validate so each stroke sample
+            // does not cancel/restart prerender (which surfaced as random
+            // "operation was canceled" dialogs).
+            DocManager.Inst.StartUndoGroup(commandNameKey, deferValidate: true);
             lastPoint = point;
         }
         public override void Update(IPointer pointer, Point point) {
