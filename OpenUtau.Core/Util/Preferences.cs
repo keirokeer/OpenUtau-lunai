@@ -175,6 +175,7 @@ namespace OpenUtau.Core.Util {
         private static void Load() {
             try {
                 PathManager.Inst.TryMigratePortableFromTfmOutputFolders();
+                PathManager.Inst.TryMigrateVelopackPortableFromDocuments();
                 PathManager.Inst.TryMigrateFromLegacyOpenUtau();
                 if (File.Exists(PathManager.Inst.PrefsFilePath)) {
                     var json = File.ReadAllText(PathManager.Inst.PrefsFilePath, Encoding.UTF8);

@@ -50,16 +50,23 @@ namespace OpenUtau.Core {
                 // AppContext.BaseDirectory resolves to the app output dir in normal runs and
                 // during dotnet test; Process.MainModule points at testhost.exe under xunit.
                 string exePath = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-                // NSIS marker and/or Velopack layout (%LocalAppData%\OpenUtau.Lunai\current + Update.exe).
-                IsInstalled = IsWindowsInstalledLayout(exePath);
                 string dataHome = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
                 LegacyDataPath = Path.Combine(dataHome, LegacyDataFolderName);
-                if (!IsInstalled) {
+                // Velopack Portable ZIP also ships Update.exe + current\, but has a `.portable`
+                // marker. That must NOT be treated as an installed app: prefs would jump to
+                // Documents and feel "wiped", and anything under current\ is replaced on update.
+                bool velopackPortable = IsVelopackPortableLayout(exePath);
+                IsInstalled = IsWindowsInstalledLayout(exePath) && !velopackPortable;
+                if (velopackPortable && TryGetVelopackPortableRoot(exePath, out var portableRoot)) {
+                    // Stable folder next to Update.exe / .portable — outside current\.
+                    DataPath = Path.Combine(portableRoot, PortableDataFolderName);
+                    ShareLegacySingers = true;
+                } else if (!IsInstalled) {
                     // Keep prefs out of TFM output folders (net8.0-windows → net10.0-windows would reset them).
                     DataPath = ResolveWindowsPortableDataPath(exePath);
                     ShareLegacySingers = false;
                 } else {
-                    // Never store prefs under Velopack's current\ (replaced on every update).
+                    // Setup / non-portable Velopack: never store prefs under current\ (replaced on update).
                     DataPath = Path.Combine(dataHome, AppDataFolderName);
                     ShareLegacySingers = true;
                 }
@@ -87,10 +94,14 @@ namespace OpenUtau.Core {
         public bool ShareLegacySingers { get; private set; }
 
         /// <summary>
-        /// True for NSIS installs (installed.txt) and Velopack installs (Update.exe next to current\).
+        /// True for NSIS installs (installed.txt) and Velopack Setup installs (Update.exe next to
+        /// current\, without a <c>.portable</c> marker).
         /// </summary>
         public static bool IsWindowsInstalledLayout(string? exePath) {
             if (string.IsNullOrEmpty(exePath)) {
+                return false;
+            }
+            if (IsVelopackPortableLayout(exePath)) {
                 return false;
             }
             if (File.Exists(Path.Combine(exePath, "installed.txt"))) {
@@ -104,15 +115,48 @@ namespace OpenUtau.Core {
         }
 
         /// <summary>
+        /// Velopack Portable ZIP root contains a zero-byte <c>.portable</c> marker (and usually
+        /// Update.exe + current\). Prefs must live outside <c>current\</c>.
+        /// </summary>
+        public static bool IsVelopackPortableLayout(string? exePath) {
+            return TryGetVelopackPortableRoot(exePath, out _);
+        }
+
+        /// <summary>
+        /// Finds the portable root that owns <c>.portable</c> (exe dir or its parent when exe is
+        /// under <c>current\</c>).
+        /// </summary>
+        public static bool TryGetVelopackPortableRoot(string? exePath, out string portableRoot) {
+            portableRoot = string.Empty;
+            if (string.IsNullOrEmpty(exePath)) {
+                return false;
+            }
+            if (File.Exists(Path.Combine(exePath, ".portable"))) {
+                portableRoot = exePath;
+                return true;
+            }
+            var parent = Directory.GetParent(exePath)?.FullName;
+            if (parent != null && File.Exists(Path.Combine(parent, ".portable"))) {
+                portableRoot = parent;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Portable / local SDK output: keep user data beside the configuration folder, not inside
         /// <c>netX.Y-windows</c>, so TFM bumps do not create a fresh empty prefs.json.
-        /// Shipped portable ZIP (publish to <c>bin/win-x64</c>, Velopack Portable) is NOT a TFM
-        /// folder — prefs stay next to the exe, same as before.
-        /// Installed / Velopack builds never call this; they use <c>Documents\OpenUtau-Lunai</c>.
+        /// Plain publish folders keep prefs next to the exe.
+        /// Velopack Portable uses <see cref="TryGetVelopackPortableRoot"/> +
+        /// <see cref="PortableDataFolderName"/> (outside <c>current\</c>).
+        /// Setup installs use <c>Documents\OpenUtau-Lunai</c>.
         /// </summary>
         public static string ResolveWindowsPortableDataPath(string? exePath) {
             if (string.IsNullOrEmpty(exePath)) {
                 return exePath ?? string.Empty;
+            }
+            if (TryGetVelopackPortableRoot(exePath, out var portableRoot)) {
+                return Path.Combine(portableRoot, PortableDataFolderName);
             }
             if (TryGetDotnetTfmOutputParent(exePath, out var configDir)) {
                 return Path.Combine(configDir, PortableDataFolderName);
@@ -215,6 +259,51 @@ namespace OpenUtau.Core {
                 Log.Information($"Migrated prefs/themes from {LegacyDataPath} to {DataPath}");
             } catch (Exception e) {
                 Log.Error(e, "Failed to migrate prefs from legacy OpenUtau data folder.");
+            }
+        }
+
+        /// <summary>
+        /// Velopack Portable used to be mis-detected as installed and wrote prefs to
+        /// <c>Documents\OpenUtau-Lunai</c>. When the stable portable data folder is empty, adopt
+        /// those Documents prefs once so an update / path fix does not look like a settings wipe.
+        /// </summary>
+        public void TryMigrateVelopackPortableFromDocuments() {
+            try {
+                string exePath = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+                if (!IsVelopackPortableLayout(exePath)) {
+                    return;
+                }
+                if (File.Exists(PrefsFilePath)) {
+                    return;
+                }
+                string dataHome = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
+                string documentsLunai = Path.Combine(dataHome, AppDataFolderName);
+                if (string.Equals(DataPath, documentsLunai, StringComparison.OrdinalIgnoreCase)) {
+                    return;
+                }
+                string docsPrefs = Path.Combine(documentsLunai, "prefs.json");
+                if (!File.Exists(docsPrefs)) {
+                    return;
+                }
+
+                Directory.CreateDirectory(DataPath);
+                CopyFileIfMissing(docsPrefs, PrefsFilePath);
+                CopyFileIfMissing(
+                    Path.Combine(documentsLunai, "notepresets.json"),
+                    NotePresetsFilePath);
+                CopyDirectoryContentsIfMissing(
+                    Path.Combine(documentsLunai, "Themes"),
+                    ThemesPath);
+                CopyDirectoryContentsIfMissing(
+                    Path.Combine(documentsLunai, "TrackColors"),
+                    TrackColorsPath);
+                CopyDirectoryContentsIfMissing(
+                    Path.Combine(documentsLunai, "ExpressionStyles"),
+                    ExpressionStylesPath);
+                Log.Information(
+                    $"Adopted Documents Lunai prefs into Velopack portable data folder: {documentsLunai} → {DataPath}");
+            } catch (Exception e) {
+                Log.Error(e, "Failed to migrate Velopack portable prefs from Documents.");
             }
         }
 

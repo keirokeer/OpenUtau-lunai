@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using OpenUtau.Core;
 using Xunit;
@@ -23,9 +24,30 @@ namespace OpenUtau.Test.Core.Util {
             Directory.CreateDirectory(current);
             try {
                 File.WriteAllText(Path.Combine(pack, "Update.exe"), "fake");
-                // Velopack: exe lives in current\, Update.exe sits one level up.
+                // Velopack Setup: exe lives in current\, Update.exe sits one level up (no .portable).
                 Assert.True(PathManager.IsWindowsInstalledLayout(current));
                 Assert.True(PathManager.IsWindowsInstalledLayout(pack));
+                Assert.False(PathManager.IsVelopackPortableLayout(current));
+            } finally {
+                Directory.Delete(pack, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void VelopackPortableMarkerIsNotInstalledAndKeepsDataOutsideCurrent() {
+            string pack = Path.Combine(Path.GetTempPath(), "ou-vp-port-" + Path.GetRandomFileName());
+            string current = Path.Combine(pack, "current");
+            Directory.CreateDirectory(current);
+            try {
+                File.WriteAllText(Path.Combine(pack, "Update.exe"), "fake");
+                File.WriteAllBytes(Path.Combine(pack, ".portable"), Array.Empty<byte>());
+                Assert.True(PathManager.IsVelopackPortableLayout(current));
+                Assert.False(PathManager.IsWindowsInstalledLayout(current));
+                Assert.True(PathManager.TryGetVelopackPortableRoot(current, out var root));
+                Assert.Equal(pack, root);
+                Assert.Equal(
+                    Path.Combine(pack, PathManager.PortableDataFolderName),
+                    PathManager.ResolveWindowsPortableDataPath(current));
             } finally {
                 Directory.Delete(pack, recursive: true);
             }
