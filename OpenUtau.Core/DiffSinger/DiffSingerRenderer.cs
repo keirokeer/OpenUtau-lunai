@@ -817,7 +817,7 @@ namespace OpenUtau.Core.DiffSinger {
             }
         }
 
-        public RenderPitchResult LoadRenderedPitch(RenderPhrase phrase, HashSet<int> selectedNotePositions) {
+        public RenderPitchResult? LoadRenderedPitch(RenderPhrase phrase, HashSet<int> selectedNotePositions) {
             // Manual Ctrl+R / menu: new diffusion noise each time so repeated presses retake pitch.
             uint seed = (uint)Random.Shared.Next(1, int.MaxValue);
             return LoadRenderedPitch(phrase, selectedNotePositions, pitchSteps: null, fastRealtime: false, noiseSeed: seed, pitchSinger: null);
@@ -826,7 +826,7 @@ namespace OpenUtau.Core.DiffSinger {
         /// <summary>
         /// Generate pitch with another DiffSinger bank's pitch model (phonemes remapped as needed).
         /// </summary>
-        internal RenderPitchResult LoadRenderedPitchFromSource(
+        internal RenderPitchResult? LoadRenderedPitchFromSource(
             RenderPhrase phrase, HashSet<int> selectedNotePositions, DiffSingerSinger pitchSinger) {
             uint seed = (uint)Random.Shared.Next(1, int.MaxValue);
             return LoadRenderedPitch(
@@ -835,12 +835,12 @@ namespace OpenUtau.Core.DiffSinger {
         }
 
         /// <summary>Live pitch: partial retake for changed notes with fast sampling settings.</summary>
-        internal RenderPitchResult LoadRenderedPitchLive(
+        internal RenderPitchResult? LoadRenderedPitchLive(
             RenderPhrase phrase, HashSet<int> selectedNotePositions, double pitchSteps, bool fastRealtime) {
             return LoadRenderedPitch(phrase, selectedNotePositions, pitchSteps, fastRealtime, noiseSeed: null, pitchSinger: null);
         }
 
-        RenderPitchResult LoadRenderedPitch(
+        RenderPitchResult? LoadRenderedPitch(
             RenderPhrase phrase,
             HashSet<int> selectedNotePositions,
             double? pitchSteps,
@@ -852,11 +852,13 @@ namespace OpenUtau.Core.DiffSinger {
                 throw new Exception("This singer has no pitch predictor.");
             }
             using var dmlScope = Onnx.EnterDmlScope();
-            var noteRelativePositions = new int[phrase.notes.Length];
-            for (int i = 0; i < phrase.notes.Length; i++) {
-                noteRelativePositions[i] = phrase.notes[i].position;
-            }
-            var retakeNoteIndexes = DiffSingerRetake.MapSelectedPositionsToNoteIndexes(
+            // Retake only makes sense for notes that own frames in the pitch
+            // timeline. A failed note is still in phrase.notes (as pitch context),
+            // but it is excluded from the model's note sequence, so selecting it
+            // must not produce an all-false retake mask.
+            var includedNotes = DiffSingerUtils.NotesForPitch(phrase);
+            var noteRelativePositions = includedNotes.Select(note => note.position).ToArray();
+            var includedRetakeIndexes = DiffSingerRetake.MapSelectedPositionsToNoteIndexes(
                 phrase.position, noteRelativePositions, selectedNotePositions);
             // Use the reference inside SessionLock so a concurrent FreeMemory cannot dispose it first.
             lock (singer.SessionLock) {
@@ -866,9 +868,20 @@ namespace OpenUtau.Core.DiffSinger {
                 Func<string, string>? remap = pitchSinger != null
                     ? DiffSingerPhonemeMapper.ForPitch(pitchPredictor).Map
                     : null;
-                if (retakeNoteIndexes.Count == 0 || retakeNoteIndexes.Count == phrase.notes.Length) {
+                if (selectedNotePositions == null || selectedNotePositions.Count == 0
+                    || includedRetakeIndexes.Count == includedNotes.Length) {
                     return pitchPredictor.Process(
                         phrase, pitchSteps, fastRealtime, noiseSeed: noiseSeed, remapPhoneme: remap);
+                }
+                if (includedRetakeIndexes.Count == 0) {
+                    // Only notes without a pitch timeline segment are selected.
+                    return null;
+                }
+                var retakeNoteIndexes = new HashSet<int>();
+                for (int i = 0; i < includedNotes.Length; ++i) {
+                    if (includedRetakeIndexes.Contains(i)) {
+                        retakeNoteIndexes.Add(Array.IndexOf(phrase.notes, includedNotes[i]));
+                    }
                 }
                 var frameMs = pitchPredictor.FrameMs;
                 int headFrames = DiffSingerUtils.headFrames;
