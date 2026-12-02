@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version (SemVer 3-part for Velopack, e.g. 0.1.0 or 0.1.529; 4-part 0.1.529.0 is normalized)"
+        description: "Version (SemVer 3-part for Velopack, e.g. 0.1.0 or 0.1.529; no leading zeros — 02.12.26 is invalid; 4-part 0.1.529.0 is normalized)"
         required: true
         default: "0.1.0"
         type: string
@@ -145,6 +145,8 @@ jobs:
           $vcredist = "vcredist143-$arch"
           $rawVersion = '${{ inputs.version }}'.Trim().TrimStart('v', 'V')
           # Velopack requires SemVer2 with exactly 3 numeric parts (not 0.0.0.0 / 1.2.3.4).
+          # Leading zeros (e.g. 02.12.26) make Update.exe fail to parse current/sq.version,
+          # so the portable stub exits silently and never launches the app.
           if ($rawVersion -notmatch '^(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?((?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$') {
             throw "Invalid version '$rawVersion'. Use SemVer 3-part (e.g. 0.1.0 or 0.1.529). Four-part versions like 0.1.529.0 are normalized automatically."
           }
@@ -153,6 +155,14 @@ jobs:
           $patch = $Matches[3]
           $revision = $Matches[4]
           $suffix = $Matches[5]
+          foreach ($part in @(@{n='major';v=$major}, @{n='minor';v=$minor}, @{n='patch';v=$patch})) {
+            if ($part.v.Length -gt 1 -and $part.v.StartsWith('0')) {
+              throw "Invalid version '$rawVersion': SemVer forbids leading zeros in $($part.n) ('$($part.v)'). Use e.g. 2.12.26, not 02.12.26."
+            }
+          }
+          if ($revision -and $revision.Length -gt 1 -and $revision.StartsWith('0')) {
+            throw "Invalid version '$rawVersion': SemVer forbids leading zeros in revision ('$revision')."
+          }
           $packVersion = "$major.$minor.$patch$suffix"
           if ($revision -and $revision -ne '0') {
             # Preserve non-zero 4th component as build metadata: 1.2.3.4 -> 1.2.3+4
