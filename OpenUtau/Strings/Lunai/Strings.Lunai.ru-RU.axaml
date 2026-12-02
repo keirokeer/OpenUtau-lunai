@@ -327,6 +327,11 @@
   <system:String x:Key="progress.diffsinger.loading.vocoder">загрузка vocoder…</system:String>
   <system:String x:Key="progress.diffsinger.loading.acoustic">загрузка acoustic…</system:String>
   <system:String x:Key="progress.diffsinger.loading.variance">загрузка variance…</system:String>
+  <system:String x:Key="progress.splash.starting">Запуск…</system:String>
+  <system:String x:Key="progress.splash.tools">Загрузка ресэмплеров и wavtools…</system:String>
+  <system:String x:Key="progress.splash.plugins">Загрузка плагинов…</system:String>
+  <system:String x:Key="progress.splash.audio">Инициализация звука…</system:String>
+  <system:String x:Key="progress.splash.ui">Открытие редактора…</system:String>
 
   <system:String x:Key="errors.unhandled.message">Произошла непредвиденная ошибка. Программа попытается продолжить работу. По возможности сохраните проект.</system:String>
   <system:String x:Key="errors.unhandled.fatal">Произошла критическая ошибка, OpenUtau Lunai будет закрыт. Подробности записаны в лог.</system:String>

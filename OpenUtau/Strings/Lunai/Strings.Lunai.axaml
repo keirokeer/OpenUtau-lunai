@@ -315,6 +315,11 @@ You can still open it. Unknown fields from the newer format may be ignored, and 
   <system:String x:Key="progress.diffsinger.loading.vocoder">loading vocoder…</system:String>
   <system:String x:Key="progress.diffsinger.loading.acoustic">loading acoustic model…</system:String>
   <system:String x:Key="progress.diffsinger.loading.variance">loading variance model…</system:String>
+  <system:String x:Key="progress.splash.starting">Starting…</system:String>
+  <system:String x:Key="progress.splash.tools">Loading resamplers and wavtools…</system:String>
+  <system:String x:Key="progress.splash.plugins">Loading plugins…</system:String>
+  <system:String x:Key="progress.splash.audio">Initializing audio…</system:String>
+  <system:String x:Key="progress.splash.ui">Opening editor…</system:String>
 
   <system:String x:Key="errors.unhandled.message">An unexpected error occurred. The application will try to continue. Save your work if you can.</system:String>
   <system:String x:Key="errors.unhandled.fatal">A fatal error occurred and OpenUtau Lunai must close. Details were written to the log.</system:String>

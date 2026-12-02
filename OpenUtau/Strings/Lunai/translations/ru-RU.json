@@ -372,5 +372,10 @@
   "progress.stoprender": "Остановить текущий рендер",
   "progress.diffsinger.loading.vocoder": "загрузка vocoder…",
   "progress.diffsinger.loading.acoustic": "загрузка acoustic…",
-  "progress.diffsinger.loading.variance": "загрузка variance…"
+  "progress.diffsinger.loading.variance": "загрузка variance…",
+  "progress.splash.starting": "Запуск…",
+  "progress.splash.tools": "Загрузка ресэмплеров и wavtools…",
+  "progress.splash.plugins": "Загрузка плагинов…",
+  "progress.splash.audio": "Инициализация звука…",
+  "progress.splash.ui": "Открытие редактора…"
 }

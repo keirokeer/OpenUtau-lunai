@@ -279,6 +279,11 @@
   <system:String x:Key="prefs.shortcuts.listening">Натисніть клавіші...</system:String>
 
   <system:String x:Key="progress.diffsinger.preset">Пресет DiffSinger {0} застосовано (акустика {1}, variance {2}, pitch {3})</system:String>
+  <system:String x:Key="progress.splash.starting">Запуск…</system:String>
+  <system:String x:Key="progress.splash.tools">Завантаження ресемплерів і wavtools…</system:String>
+  <system:String x:Key="progress.splash.plugins">Завантаження плагінів…</system:String>
+  <system:String x:Key="progress.splash.audio">Ініціалізація звуку…</system:String>
+  <system:String x:Key="progress.splash.ui">Відкриття редактора…</system:String>
 
   <system:String x:Key="shortcut.ClearSelection">Зняти виділення</system:String>
   <system:String x:Key="shortcut.Copy">Копіювати</system:String>
