@@ -24,8 +24,10 @@ namespace OpenUtau.Core {
 
     public class Onnx {
 #if ONNXRUNTIME_CUDA
-        private static bool cudaAvailable = (OS.IsLinux() || OS.IsWindows())
-            && CudaGpuDetector.IsCudaAvailable() && CudaGpuDetector.IsCuDnnAvailable();
+        // Windows CUDA package (#2624): require Toolkit runtime + driver ≥12.8, else fall back to CPU options.
+        private static bool cudaAvailable = OS.IsWindows()
+            ? CudaGpuDetector.IsCudaAvailable(12, 8) && CudaGpuDetector.IsCuDnnAvailable() && CudaGpuDetector.IsCudaRuntimeAvailable()
+            : OS.IsLinux() && CudaGpuDetector.IsCudaAvailable() && CudaGpuDetector.IsCuDnnAvailable();
 #else
         private static bool cudaAvailable = OS.IsLinux() && CudaGpuDetector.IsCudaAvailable() && CudaGpuDetector.IsCuDnnAvailable();
 #endif
@@ -285,6 +287,10 @@ namespace OpenUtau.Core {
             return getRunner() == "DirectML";
         }
 
+        public static bool IsCudaRunner() {
+            return getRunner() == "CUDA";
+        }
+
         /// <summary>Whether sessions created now run on the WebGPU plugin execution provider.</summary>
         public static bool IsWebGpuRunner() {
             return getRunner() == "WebGPU";
@@ -354,6 +360,14 @@ namespace OpenUtau.Core {
                     }
                 }
             }
+            if (IsCudaRunner()) {
+                try {
+                    return withProvider();
+                } catch (Exception e) {
+                    Log.Warning(e, "Failed to create a CUDA inference session, falling back to CPU.");
+                    return cpu();
+                }
+            }
             if (IsWebGpuRunner()) {
                 // The WebGPU EP has no thread safety contract yet (concurrent Run across
                 // sessions crashes natively, microsoft/onnxruntime#32561), so only failures
@@ -406,7 +420,8 @@ namespace OpenUtau.Core {
                      );
                     break;
                 case "CUDA":
-                    options.AppendExecutionProvider_CUDA(Preferences.Default.OnnxGpu);
+                    options.AppendExecutionProvider_CUDA(
+                        CudaGpuDetector.ResolveDeviceId(CudaGpuDetector.GetCudaDevices(), Preferences.Default.OnnxGpu));
                     break;
                 case "NNAPI":
                     options.AppendExecutionProvider_Nnapi();
