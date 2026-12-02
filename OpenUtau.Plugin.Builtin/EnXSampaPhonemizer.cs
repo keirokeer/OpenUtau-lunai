@@ -190,12 +190,19 @@ namespace OpenUtau.Plugin.Builtin {
             }
             
             // Splits diphthongs and affricates if not present in the bank
-            string[] diphthongs = new[] { "aI", "eI", "OI", "aU", "oU", "VI", "VU", "@U", "ai", "ei", "Oi", "au", "ou", "Ou", "@u", };
             string[] affricates = new[] { "dZ", "tS" };
-            
-            foreach (string s in original) {
-                if (diphthongs.Contains(s) && !HasOto($"- {s}", note.tone) && !HasOto(s, note.tone) && !HasOto(ValidateAlias($"- {s}"), note.tone) && !HasOto(ValidateAlias(s), note.tone)) {
-                    finalProcessedPhonemes.AddRange(new string[] { s[0].ToString(), s[1] + '^'.ToString() });
+            var allDiphthongs = new HashSet<string>(
+                new[] { "aI", "eI", "OI", "aU", "oU", "VI", "VU", "@U", "ai", "ei", "Oi", "au", "ou", "Ou", "@u" }
+                    .Concat(diphthongTails.Keys),
+                StringComparer.Ordinal
+            );
+            for (int idx = 0; idx < original.Length; idx++) {
+                string s = original[idx];
+
+                if (allDiphthongs.Contains(s)
+                    && ((!HasOto($"b{s}", note.tone) && !HasOto(ValidateAlias($"b{s}", note.tone), note.tone))
+                        || (!HasOto($"- {s}", note.tone) && !HasOto(s, note.tone) && !HasOto(ValidateAlias($"- {s}", note.tone), note.tone) && !HasOto(ValidateAlias(s, note.tone), note.tone)))) {
+                    finalProcessedPhonemes.AddRange(new string[] { s[0].ToString(), s[1].ToString() + "^" });
                 } else if (affricates.Contains(s) && !HasOto($"{s}A", note.tone) && !HasOto($"{s} A", note.tone) && !HasOto($"{s}Q", note.tone) && !HasOto($"{s} Q", note.tone)) {
                     finalProcessedPhonemes.AddRange(new string[] { s[0].ToString(), s[1].ToString() });
                 } else {
@@ -746,6 +753,17 @@ namespace OpenUtau.Plugin.Builtin {
             if (string.IsNullOrEmpty(alias)) {
                 return alias;
             }
+            if (HasOto(alias, tone)) {
+                return alias;
+            }
+
+            string baseResolved = base.ValidateAlias(alias, tone);
+            if (!string.IsNullOrEmpty(baseResolved) && baseResolved != alias) {
+                if (HasOto(baseResolved, tone)) {
+                    return baseResolved;
+                }
+                alias = baseResolved;
+            }
 
             string candidate = alias;
 
@@ -815,14 +833,14 @@ namespace OpenUtau.Plugin.Builtin {
                 }
             }
 
-            // Split diphthongs adjuster
-            candidate = candidate.Replace("U^", "U")
-                                .Replace("I^", "I")
-                                .Replace("u^", "u")
-                                .Replace("i^", "i");
+            // Split diphthongs adjuster (casing preserved)
+            candidate = candidate.Replace("U^", "U", StringComparison.Ordinal)
+                                 .Replace("I^", "I", StringComparison.Ordinal)
+                                 .Replace("u^", "u", StringComparison.Ordinal)
+                                 .Replace("i^", "i", StringComparison.Ordinal);
 
             // Other validations
-            if (!candidate.Contains("@r") && !candidate.Contains("3r")) {
+            if (!candidate.Contains("@r", StringComparison.Ordinal) && !candidate.Contains("3r", StringComparison.Ordinal)) {
                 foreach (var consonant1 in new[] { "r ", "r\\ ", }) {
                     foreach (var consonant2 in consonants) {
                         candidate = candidate.Replace(consonant1 + consonant2, "3 " + consonant2);

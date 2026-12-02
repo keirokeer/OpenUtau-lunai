@@ -982,39 +982,40 @@ namespace OpenUtau.Plugin.Builtin {
                 return TokenizePhonemes(lyrics).ToArray();
             }
 
-            if (tails.Contains(note.lyric)) {
+            if (tails.Contains(note.lyric, StringComparer.Ordinal)) {
                 return new string[] { note.lyric };
             }
 
-            if (hasDictionary) {
-                if (!string.IsNullOrEmpty(note.phoneticHint)) {
-                    return getSymbolsRaw(note.phoneticHint);
-                }
-
-                var result = new List<string>();
-                foreach (var subword in note.lyric.Trim().ToLowerInvariant().Split(wordSeparators, StringSplitOptions.RemoveEmptyEntries)) {
-                    var subResult = dictionary.Query(subword);
-                    if (subResult == null) {
-                        subResult = HandleWordNotFound(note);
-                        if (subResult == null) {
-                            return null;
-                        }
-                    } else {
-                        for (int i = 0; i < subResult.Length; i++) {
-                            string phoneme = subResult[i];
-                            if (dictionaryReplacements.TryGetValue(phoneme, out string replaced)) {
-                                subResult[i] = replaced;
-                            } else if (dictionaryReplacements.TryGetValue(subResult[i], out string replacedExact)) {
-                                subResult[i] = replacedExact;
-                            }
-                        }
-                    }
-                    result.AddRange(subResult);
-                }
-                return result.ToArray();
-            } else {
+            if (!hasDictionary) {
                 return getSymbolsRaw(note.lyric);
             }
+
+            if (!string.IsNullOrEmpty(note.phoneticHint)) {
+                return getSymbolsRaw(note.phoneticHint);
+            }
+
+            var result = new List<string>();
+            foreach (var subword in note.lyric.Trim().Split(wordSeparators, StringSplitOptions.RemoveEmptyEntries)) {
+                // Prefer exact casing when the dictionary distinguishes case; fall back to lower.
+                var subResult = dictionary.Query(subword) ?? dictionary.Query(subword.ToLowerInvariant());
+                if (subResult == null) {
+                    subResult = HandleWordNotFound(note);
+                    if (subResult == null) {
+                        return null;
+                    }
+                }
+                // Replacements apply to dictionary hits and HandleWordNotFound fallbacks alike (#2621).
+                for (int i = 0; i < subResult.Length; i++) {
+                    string phoneme = subResult[i];
+                    if (dictionaryReplacements.TryGetValue(phoneme, out string replaced)) {
+                        subResult[i] = replaced;
+                    } else if (dictionaryReplacements.TryGetValue(subResult[i], out string replacedExact)) {
+                        subResult[i] = replacedExact;
+                    }
+                }
+                result.AddRange(subResult);
+            }
+            return result.ToArray();
         }
 
         /// <summary>
@@ -1222,15 +1223,19 @@ namespace OpenUtau.Plugin.Builtin {
         /// </summary>
         /// <param name="word"></param>
         /// <returns></returns>
-        protected virtual string[] HandleWordNotFound(Note note) {
+        protected virtual string[]? HandleWordNotFound(Note note) {
+            if (singer == null) {
+                error = "word not found";
+                return null;
+            }
             var attr = note.phonemeAttributes?.FirstOrDefault(attr => attr.index == 0) ?? default;
             string alt = (attr.alternate ?? GetParentAlternate())?.ToString() ?? string.Empty;
             string color = attr.voiceColor ?? GetParentVoiceColor();
             int toneShift = attr.toneShift ?? GetParentToneShift();
             var mpdlyric = MapPhoneme(note.lyric, note.tone + toneShift, color, alt, singer);
-            if(HasOto(mpdlyric, note.tone)){
+            if (HasOto(mpdlyric, note.tone)) {
                 error = mpdlyric;
-            }else{
+            } else {
                 error = "word not found";
             }
             return null;
