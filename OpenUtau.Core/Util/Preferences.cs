@@ -734,6 +734,9 @@ errors.txt
             public string RecoveryPath = string.Empty;
             public bool DetachPianoRoll = false;
 
+            /// <summary>Connect DAW plugin instances as soon as they are advertised.</summary>
+            public bool DawAutoConnect = false;
+
             // ----- Mix FX (post-processing) -----
             // Per-track FX state lives in UTrack.MixFx and the project ustx.
             // Preferences only stores the global "apply on mixdown export" toggle
