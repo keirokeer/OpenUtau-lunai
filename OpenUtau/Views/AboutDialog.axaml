@@ -4,56 +4,76 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:OpenUtau.App.ViewModels"
         xmlns:models="using:OpenUtau.App.Models"
+        xmlns:c="using:OpenUtau.App.Controls"
         mc:Ignorable="d"
         x:Class="OpenUtau.App.Views.AboutDialog"
         x:DataType="vm:AboutViewModel"
         x:Name="AboutRoot"
-        Width="560" Height="680" MinWidth="480" MinHeight="520"
+        Width="560" Height="720" MinWidth="480" MinHeight="560"
         CanResize="True" WindowStartupLocation="CenterOwner"
         Icon="/Assets/open-utau.ico"
+        Background="{DynamicResource WorkspaceCanvasBrush}"
         Title="{DynamicResource dialogs.about.caption}"
         Opened="OnOpened">
-  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="20">
-    <StackPanel Grid.Row="0" Spacing="8" HorizontalAlignment="Center" Margin="0,0,0,12">
-      <Image Width="72" Height="72" Source="/Assets/open-utau.ico"/>
-      <Image Height="44" Source="/Assets/logotype.png" IsVisible="{Binding !IsDarkMode}"/>
-      <Image Height="44" Source="/Assets/logotype-w.png" IsVisible="{Binding IsDarkMode}"/>
-      <TextBlock Text="{Binding AppVersion}" TextAlignment="Center"/>
-    </StackPanel>
+  <!--
+    Right gutter target: 20 window→scrollbar, 8 scrollbar, 8 gap→cards.
+    Empirically Margin right 16 on ScrollViewer + 8 on content matches that
+    (20/16 left an extra ~4 outside and ~9 inside the thumb).
+  -->
+  <Grid>
+    <c:LunaiBokehBackground/>
+    <Grid RowDefinitions="Auto,*,Auto,Auto">
+      <Border Grid.Row="0" HorizontalAlignment="Center" CornerRadius="12" ClipToBounds="True"
+              Margin="20,20,20,14">
+        <c:LunaiBrandBanner/>
+      </Border>
 
-    <ScrollViewer x:Name="ContributorsScroll" Grid.Row="1"
-                  Classes="workspaceScroll"
-                  HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Spacing="10">
-        <TextBlock Text="{DynamicResource dialogs.about.upstream.message}" TextWrapping="Wrap" Opacity="0.9"/>
-        <TextBlock Text="{DynamicResource dialogs.about.lunai.message}" TextWrapping="Wrap" Opacity="0.9"/>
-        <TextBlock Text="{DynamicResource dialogs.about.license}" TextWrapping="Wrap" Opacity="0.75" FontSize="11"/>
+      <ScrollViewer x:Name="ContributorsScroll" Grid.Row="1"
+                    Classes="workspaceScroll aboutScroll"
+                    Margin="20,0,16,0"
+                    HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="10" Margin="0,0,8,0">
+          <Border Classes="aboutContentCard">
+            <StackPanel Spacing="10">
+              <TextBlock Text="{DynamicResource dialogs.about.upstream.message}" TextWrapping="Wrap" Opacity="0.9"/>
+              <TextBlock Text="{DynamicResource dialogs.about.lunai.message}" TextWrapping="Wrap" Opacity="0.9"/>
+              <TextBlock Text="{DynamicResource dialogs.about.license}" TextWrapping="Wrap" Opacity="0.75" FontSize="11"/>
+            </StackPanel>
+          </Border>
 
-        <TextBlock Classes="workspacePanelTitle" Text="{DynamicResource dialogs.about.contributors.title}"
-                   Margin="0,4,0,0"/>
-        <TextBlock Text="{DynamicResource dialogs.about.contributors.intro}" TextWrapping="Wrap" Opacity="0.85"/>
-        <TextBlock FontWeight="SemiBold" Text="{Binding SectionTitle}" TextWrapping="Wrap"/>
-        <ItemsControl ItemsSource="{Binding Contributors}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="models:ContributorEntry">
-              <TextBlock Classes="aboutContributorLink"
-                         Text="{Binding Login}"
-                         Tag="{Binding ProfileUrl}"
-                         PointerPressed="OnContributorPointerPressed"/>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-    </ScrollViewer>
+          <Border Classes="aboutContentCard">
+            <StackPanel Spacing="8">
+              <TextBlock FontWeight="SemiBold" Text="{DynamicResource dialogs.about.contributors.title}"/>
+              <TextBlock Text="{DynamicResource dialogs.about.contributors.intro}" TextWrapping="Wrap" Opacity="0.85"/>
+              <TextBlock FontWeight="SemiBold" Text="{Binding SectionTitle}" TextWrapping="Wrap"/>
+              <ItemsControl ItemsSource="{Binding Contributors}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:ContributorEntry">
+                    <TextBlock Classes="aboutContributorLink"
+                               Text="{Binding Login}"
+                               Tag="{Binding ProfileUrl}"
+                               PointerPressed="OnContributorPointerPressed"/>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
 
-    <TextBlock Grid.Row="2" Margin="0,8,0,0" Opacity="0.75" Text="{Binding StatusText}" TextWrapping="Wrap"/>
+      <TextBlock Grid.Row="2" Margin="20,10,24,0" Opacity="0.75"
+                 Text="{Binding StatusText}" TextWrapping="Wrap"/>
 
-    <WrapPanel Grid.Row="3" HorizontalAlignment="Center" Margin="0,12,0,0">
-      <Button MinWidth="120" Margin="0,0,12,0" Content="{DynamicResource dialogs.about.github.upstream}"
-              Click="OnOpenRepository"/>
-      <Button MinWidth="120" Margin="0,0,12,0" Content="{DynamicResource dialogs.about.github.lunai}"
-              Click="OnOpenLunaiRepository"/>
-      <Button MinWidth="80" Content="{DynamicResource dialogs.about.close}" IsCancel="True" Click="OnClose"/>
-    </WrapPanel>
+      <WrapPanel Grid.Row="3" HorizontalAlignment="Center" Margin="20,12,20,20">
+        <Button Classes="aboutAction" MinWidth="120" Margin="0,0,12,0"
+                Content="{DynamicResource dialogs.about.github.upstream}"
+                Click="OnOpenRepository"/>
+        <Button Classes="aboutAction" MinWidth="120" Margin="0,0,12,0"
+                Content="{DynamicResource dialogs.about.github.lunai}"
+                Click="OnOpenLunaiRepository"/>
+        <Button Classes="aboutAction" MinWidth="80"
+                Content="{DynamicResource dialogs.about.close}" IsCancel="True" Click="OnClose"/>
+      </WrapPanel>
+    </Grid>
   </Grid>
 </Window>

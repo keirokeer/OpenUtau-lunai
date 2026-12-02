@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:c="using:OpenUtau.App.Controls"
         mc:Ignorable="d" Width="400" Height="200"
         x:Class="OpenUtau.App.Views.SplashWindow"
         Title="SplashWindow"
@@ -13,58 +14,8 @@
         WindowDecorations="BorderOnly"
         WindowStartupLocation="CenterScreen">
   <Grid ClipToBounds="True">
-    <!-- Soft accent bokeh behind the logo. -->
-    <Canvas x:Name="BokehLayer" IsHitTestVisible="False" ClipToBounds="True">
-      <Ellipse x:Name="Bokeh1" Width="380" Height="380" Canvas.Left="-120" Canvas.Top="-90" Opacity="0.19">
-        <Ellipse.Fill>
-          <RadialGradientBrush>
-            <GradientStop Offset="0" Color="{DynamicResource AccentColor2}"/>
-            <GradientStop Offset="1" Color="#00000000"/>
-          </RadialGradientBrush>
-        </Ellipse.Fill>
-      </Ellipse>
-      <Ellipse x:Name="Bokeh2" Width="300" Height="300" Canvas.Left="180" Canvas.Top="-100" Opacity="0.15">
-        <Ellipse.Fill>
-          <RadialGradientBrush>
-            <GradientStop Offset="0" Color="{DynamicResource AccentColor2}"/>
-            <GradientStop Offset="1" Color="#00000000"/>
-          </RadialGradientBrush>
-        </Ellipse.Fill>
-      </Ellipse>
-      <Ellipse x:Name="Bokeh3" Width="340" Height="340" Canvas.Left="80" Canvas.Top="20" Opacity="0.13">
-        <Ellipse.Fill>
-          <RadialGradientBrush>
-            <GradientStop Offset="0" Color="{DynamicResource AccentColor2}"/>
-            <GradientStop Offset="1" Color="#00000000"/>
-          </RadialGradientBrush>
-        </Ellipse.Fill>
-      </Ellipse>
-      <Ellipse x:Name="Bokeh4" Width="220" Height="220" Canvas.Left="-20" Canvas.Top="70" Opacity="0.11">
-        <Ellipse.Fill>
-          <RadialGradientBrush>
-            <GradientStop Offset="0" Color="{DynamicResource AccentColor2}"/>
-            <GradientStop Offset="1" Color="#00000000"/>
-          </RadialGradientBrush>
-        </Ellipse.Fill>
-      </Ellipse>
-    </Canvas>
-
-    <Image x:Name="SplashLogoDark" Width="400" Height="200"
-           Stretch="Fill" IsVisible="False"
-           Source="/Assets/ou-splash.png"/>
-    <Image x:Name="SplashLogoLight" Width="400" Height="200"
-           Stretch="Fill" IsVisible="False"
-           Source="/Assets/ou-splash-w.png"/>
-    <!-- Center of version text ≈ (280, 135). -->
-    <TextBlock x:Name="VersionText"
-               Width="200"
-               Margin="180,125,0,0"
-               HorizontalAlignment="Left"
-               VerticalAlignment="Top"
-               TextAlignment="Center"
-               FontSize="12"
-               Foreground="{DynamicResource ForegroundBrushSecondary}"
-               Text=""/>
+    <c:LunaiBokehBackground/>
+    <c:LunaiBrandBanner/>
     <TextBlock x:Name="StatusText"
                Margin="16,0,16,18"
                VerticalAlignment="Bottom"

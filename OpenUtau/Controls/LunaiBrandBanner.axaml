@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             x:Class="OpenUtau.App.Controls.LunaiBrandBanner"
+             Width="400" Height="200"
+             ClipToBounds="True">
+  <Grid ClipToBounds="True">
+    <Image x:Name="SplashLogoDark" Width="400" Height="200"
+           Stretch="Fill" IsVisible="False"
+           Source="/Assets/ou-splash.png"/>
+    <Image x:Name="SplashLogoLight" Width="400" Height="200"
+           Stretch="Fill" IsVisible="False"
+           Source="/Assets/ou-splash-w.png"/>
+    <!-- Center of version text ≈ (280, 135). -->
+    <TextBlock x:Name="VersionText"
+               Width="200"
+               Margin="180,125,0,0"
+               HorizontalAlignment="Left"
+               VerticalAlignment="Top"
+               TextAlignment="Center"
+               FontSize="12"
+               Foreground="{DynamicResource ForegroundBrushSecondary}"
+               Text=""/>
+  </Grid>
+</UserControl>

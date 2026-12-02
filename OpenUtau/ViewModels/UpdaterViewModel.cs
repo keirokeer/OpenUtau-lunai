@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 using System.Threading.Tasks;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -20,8 +19,6 @@ namespace OpenUtau.App.ViewModels {
         public const string LunaiSupportEmail = "lunaiproject@gmail.com";
         public const string VelopackPackId = "OpenUtau.Lunai";
 
-        public string AppVersion => $"v{Assembly.GetEntryAssembly()?.GetName().Version}";
-        public bool IsDarkMode => ThemeManager.IsDarkMode;
         [Reactive] public partial string UpdaterStatus { get; set; }
         [Reactive] public partial string ReleaseNotes { get; set; }
         [Reactive] public partial bool HasReleaseNotes { get; set; }
