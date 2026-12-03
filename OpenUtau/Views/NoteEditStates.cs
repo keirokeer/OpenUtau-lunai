@@ -52,6 +52,13 @@ namespace OpenUtau.App.Views {
         public IValueTip valueTip;
         protected virtual bool ShowValueTip => true;
         protected virtual string? commandNameKey => null;
+        /// <summary>
+        /// Whether Update should also see the pointer moves the system merged into
+        /// this one. Drawing states connect each point to the last, so a fast
+        /// stroke would otherwise turn into long straight segments whenever the
+        /// app falls behind the pointer.
+        /// </summary>
+        public virtual bool UsesIntermediatePoints => false;
         public bool ctrlShiftHeld = false;
         public bool altShiftHeld = false;
         public bool shiftHeld = false;
@@ -775,6 +782,7 @@ namespace OpenUtau.App.Views {
     }
 
     class ExpSetValueState : NoteEditState {
+        public override bool UsesIntermediatePoints => true;
         private Point firstPoint;
         private Point lastPoint;
         private UExpressionDescriptor? descriptor;
@@ -798,8 +806,10 @@ namespace OpenUtau.App.Views {
         public override void Begin(IPointer pointer, Point point) {
             pointer.Capture(control);
             startPoint = point;
-            // Defer Validate/PhraseSource/NotesRefresh until mouse-up — live curve strokes
-            // otherwise fire hundreds of full refresh cycles per drag.
+            // Defer Validate/real-curve/pre-render until mouse-up. Expression
+            // canvas still paints live from curve data (Silent + NotesRefresh);
+            // without defer, each SetCurve cancels DiffSinger real-curve work
+            // and floods TaskCanceledException under VS.
             DocManager.Inst.StartUndoGroup(commandNameKey, deferValidate: true);
             if (ShowValueTip) {
                 valueTip.ShowValueTip();
@@ -948,6 +958,7 @@ namespace OpenUtau.App.Views {
     }
 
     class ExpResetValueState : NoteEditState {
+        public override bool UsesIntermediatePoints => true;
         private Point lastPoint;
         private UExpressionDescriptor? descriptor;
         private UTrack track;
@@ -1866,6 +1877,7 @@ namespace OpenUtau.App.Views {
     }
 
     class DrawPitchState : NoteEditState {
+        public override bool UsesIntermediatePoints => true;
         protected override bool ShowValueTip => false;
         protected override string? commandNameKey => "command.pitch.draw";
         private readonly bool overwrite;
@@ -1882,12 +1894,9 @@ namespace OpenUtau.App.Views {
             drawsOverride = PitchTarget.DrawsOverride(vm.NotesViewModel);
         }
         public override void Begin(IPointer pointer, Point point) {
-            pointer.Capture(control);
-            startPoint = point;
-            // Same as expression curve drag: defer Validate so each stroke sample
-            // does not cancel/restart prerender (which surfaced as random
-            // "operation was canceled" dialogs).
-            DocManager.Inst.StartUndoGroup(commandNameKey, deferValidate: true);
+            // Commands apply immediately; QueueValidate refreshes phrase.pitches
+            // once per frame (unlike VPIT, which uses a preview overlay).
+            base.Begin(pointer, point);
             lastPoint = point;
         }
         public override void Update(IPointer pointer, Point point) {
@@ -2588,6 +2597,7 @@ namespace OpenUtau.App.Views {
     }
 
     class ResetPitchState : NoteEditState {
+        public override bool UsesIntermediatePoints => true;
         public override MouseButton MouseButton => MouseButton.Right;
         protected override bool ShowValueTip => false;
         protected override string? commandNameKey => "command.pitch.reset";
