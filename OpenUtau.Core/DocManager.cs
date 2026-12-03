@@ -41,6 +41,11 @@ namespace OpenUtau.Core {
 
         public TaskScheduler MainScheduler => mainScheduler;
         public Action<Action> PostOnUIThread { get; set; }
+        /// <summary>
+        /// Set by the app to run an action at the start of the next frame, so
+        /// commands validate once per frame (see <see cref="QueueValidate"/>).
+        /// </summary>
+        public Action<Action>? RequestFrame { get; set; }
 
         /// <summary>
         /// Monotonic revision of the mutable document; bumped by every
@@ -250,6 +255,8 @@ namespace OpenUtau.Core {
         readonly Deque<UCommandGroup> undoQueue = new Deque<UCommandGroup>();
         readonly Deque<UCommandGroup> redoQueue = new Deque<UCommandGroup>();
         UCommandGroup? undoGroup = null;
+        // Validation owed by the commands since the last frame, merged into one.
+        ValidateOptions? pendingValidate;
         UCommandGroup? savedPoint = null;
         UCommandGroup? autosavedPoint = null;
         public bool Recovered { get; set; } = false; // Flag to not overwrite backup file
@@ -291,6 +298,8 @@ namespace OpenUtau.Core {
         // Every validate path: rebuild derived data, release unused singers,
         // mark the render projections stale.
         private void ValidateAndRefresh() {
+            // A full validate covers anything pending.
+            pendingValidate = null;
             Project.ValidateFull();
             SingerManager.Inst.ReleaseSingersNotInUse(Project);
             RenderView.Inst.InvalidateAll();
@@ -446,6 +455,7 @@ namespace OpenUtau.Core {
                     undoQueue.Clear();
                     redoQueue.Clear();
                     undoGroup = null;
+                    pendingValidate = null;
                     savedPoint = null;
                     autosavedPoint = null;
                     Project = notification.project;
@@ -514,14 +524,72 @@ namespace OpenUtau.Core {
                 cmd.Execute();
             }
             if (!cmd.Silent) {
-                Log.Information($"ExecuteCmd {cmd}");
+                // A drag runs one command per pointer move; EndUndoGroup logs the
+                // group once at Information level.
+                Log.Debug("ExecuteCmd {Command}", cmd);
             }
             Publish(cmd);
             if (!undoGroup.DeferValidate) {
                 Pipeline.DocumentSnapshotStore.Inst.Invalidate(cmd.Impact);
-                Project.Validate(cmd.ValidateOptions);
+                QueueValidate(cmd.ValidateOptions);
                 ScheduleRealCurveRefresh(cmd);
             }
+        }
+
+        /// <summary>
+        /// The commands of a group in order of first appearance, with repeats
+        /// counted, e.g. "Move 1 notes x85, Change 1 notes duration x3".
+        /// </summary>
+        static string DescribeCommands(List<UCommand> commands) {
+            var counts = new Dictionary<string, int>();
+            var order = new List<string>();
+            foreach (var cmd in commands) {
+                string name = cmd.ToString() ?? cmd.GetType().Name;
+                if (counts.TryGetValue(name, out int n)) {
+                    counts[name] = n + 1;
+                } else {
+                    counts[name] = 1;
+                    order.Add(name);
+                }
+            }
+            return string.Join(", ", order.Select(name => counts[name] > 1 ? $"{name} x{counts[name]}" : name));
+        }
+
+        /// <summary>
+        /// Validates after a command at the start of the next frame, together with
+        /// any other commands before it. A drag runs a command on every pointer move,
+        /// often faster than the screen refreshes, and validating costs far more than
+        /// the command itself, so validating once per frame keeps the UI responsive.
+        /// </summary>
+        void QueueValidate(ValidateOptions options) {
+            if (RequestFrame == null) {
+                Project.Validate(options);
+                return;
+            }
+            if (pendingValidate is ValidateOptions pending) {
+                pendingValidate = Merge(pending, options);
+            } else {
+                pendingValidate = options;
+                RequestFrame(FlushValidation);
+            }
+        }
+
+        /// <summary>Runs the validation owed by queued commands, if any.</summary>
+        public void FlushValidation() {
+            if (pendingValidate is ValidateOptions options) {
+                pendingValidate = null;
+                Project.Validate(options);
+            }
+        }
+
+        /// <summary>Validation that covers both: skip a step only if both skip it.</summary>
+        static ValidateOptions Merge(ValidateOptions a, ValidateOptions b) {
+            return new ValidateOptions {
+                SkipTiming = a.SkipTiming && b.SkipTiming,
+                Part = a.Part == b.Part ? a.Part : null,
+                SkipPhonemizer = a.SkipPhonemizer && b.SkipPhonemizer,
+                SkipPhoneme = a.SkipPhoneme && b.SkipPhoneme,
+            };
         }
 
         // Phoneme pins started for lyric changes in the open undo group, released when it ends.
@@ -586,7 +654,7 @@ namespace OpenUtau.Core {
                 EndUndoGroup();
             }
             undoGroup = new UCommandGroup(nameKey, deferValidate);
-            Log.Information("undoGroup started");
+            Log.Debug("undoGroup started");
         }
 
         public void EndUndoGroup() {
@@ -594,6 +662,7 @@ namespace OpenUtau.Core {
                 Log.Error("No active undoGroup to end.");
                 return;
             }
+            FlushValidation();
             bool deferred = undoGroup.DeferValidate;
             UPart? deferredPart = null;
             if (deferred && undoGroup.Commands.Count > 0) {
@@ -619,6 +688,9 @@ namespace OpenUtau.Core {
                 InvalidateGroup(undoGroup.Commands);
                 ValidateAndRefresh();
             }
+            if (undoGroup.Commands.Count > 0) {
+                Log.Information("Undo group {Name}: {Commands}", undoGroup.NameKey, DescribeCommands(undoGroup.Commands));
+            }
             undoGroup.Merge();
             ScheduleRealCurveRefresh(undoGroup.Commands);
             undoGroup = null;
@@ -626,7 +698,6 @@ namespace OpenUtau.Core {
                 pin.Release();
             }
             lyricPins.Clear();
-            Log.Information("undoGroup ended");
             if (deferred) {
                 // Per-command Exp→NotesRefresh was suppressed while DeferValidate
                 // was set; fire one refresh for the piano roll now.
@@ -646,6 +717,7 @@ namespace OpenUtau.Core {
                 Log.Error("No active undoGroup to rollback.");
                 return;
             }
+            pendingValidate = null;
             BumpRevision();
             InvalidateGroup(undoGroup.Commands);
             for (int i = undoGroup.Commands.Count - 1; i >= 0; i--) {
@@ -660,6 +732,7 @@ namespace OpenUtau.Core {
         }
 
         public void Undo() {
+            FlushValidation();
             if (undoQueue.Count == 0) {
                 return;
             }
@@ -680,6 +753,7 @@ namespace OpenUtau.Core {
         }
 
         public void Redo() {
+            FlushValidation();
             if (redoQueue.Count == 0) {
                 return;
             }

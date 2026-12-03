@@ -95,6 +95,9 @@ namespace OpenUtau.App.Views {
             InitializeComponent();
             Log.Information("Initialized main window component.");
 
+            // Edit commands validate once per frame instead of once per pointer move.
+            DocManager.Inst.RequestFrame = action => RequestAnimationFrame(_ => action());
+
             DawAutoConnector.Inst.Enabled = Preferences.Default.DawAutoConnect;
 
             var smoothViewport = new SmoothViewport(this);
