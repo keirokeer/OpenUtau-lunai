@@ -85,6 +85,8 @@ namespace OpenUtau.Core {
     /// <summary>Removes the values of a masked curve between two ticks.</summary>
     public class ClearMaskedCurveCommand : MaskedCurveCommand {
         readonly int x0, x1;
+        // Live RMB erase while DeferValidate: ExpressionCanvas refreshes via Silent.
+        public override bool Silent => true;
 
         public ClearMaskedCurveCommand(UVoicePart part, string abbr, int x0, int x1) : base(part, abbr) {
             (this.x0, this.x1) = (x0, x1);

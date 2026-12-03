@@ -397,6 +397,8 @@ namespace OpenUtau.Core {
         int[] oldXs;
         int[] oldYs;
         int[] oldBreaks;
+        // Live RMB erase while DeferValidate: ExpressionCanvas refreshes via Silent.
+        public override bool Silent => true;
         public override ValidateOptions ValidateOptions
             => new ValidateOptions {
                 SkipTiming = true,
