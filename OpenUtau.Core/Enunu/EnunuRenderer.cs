@@ -268,7 +268,7 @@ namespace OpenUtau.Core.Enunu {
             double startMs = FrameMs(phrase, frameMs, 0);
             var tickBuf = new int[length];
             phrase.timeAxis.SampleMsToTickPos(startMs, frameMs, tickBuf.AsSpan());
-            int leadingOffset = phrase.position - phrase.leading;
+            int leadingOffset = phrase.position - phrase.pitchLeading;
             for (int i = headFrames; i < length - tailFrames; i++) {
                 int ticks = tickBuf[i] - leadingOffset;
                 int index = Math.Max(0, ticks / interval);

@@ -422,7 +422,7 @@ namespace OpenUtau.Core.Voicevox {
 
                 for (int i = 0; i < length - headFrames - tailFrames; i++) {
                     double posMs = phrase.positionMs - phrase.leadingMs + (i * frameMs) + offset;
-                    int ticks = phrase.timeAxis.MsPosToTickPos(posMs) - (phrase.position - phrase.leading);
+                    int ticks = phrase.timeAxis.MsPosToTickPos(posMs) - (phrase.position - phrase.pitchLeading);
                     int index = Math.Max(0, (int)((double)ticks / interval));
                     if (index < curve.Length) {
                         result[i + headFrames] = convert(curve[index]);

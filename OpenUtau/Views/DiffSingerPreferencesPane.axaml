@@ -198,12 +198,33 @@
               <ToggleSwitch IsChecked="{Binding DiffSingerShowRenderPhraseBoundaries}"/>
             </Grid>
             <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
+                  ToolTip.Tip="{DynamicResource prefs.diffsinger.smartmerge.hint}">
+              <TextBlock Text="{DynamicResource prefs.diffsinger.smartmerge}"/>
+              <ToggleSwitch IsChecked="{Binding DiffSingerSmartMerge}"/>
+            </Grid>
+            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
+                  IsEnabled="{Binding DiffSingerSmartMerge}"
+                  ToolTip.Tip="{DynamicResource prefs.diffsinger.smartmerge.boundaries.hint}">
+              <TextBlock Text="{DynamicResource prefs.diffsinger.smartmerge.boundaries}"/>
+              <ToggleSwitch IsChecked="{Binding DiffSingerSmartMergeBoundaries}"/>
+            </Grid>
+            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
+                  IsEnabled="{Binding DiffSingerManualMergeToggleEnabled}"
                   ToolTip.Tip="{DynamicResource prefs.diffsinger.mergeoverlappingphrases.hint}">
               <TextBlock Text="{DynamicResource prefs.diffsinger.mergeoverlappingphrases}"/>
               <ToggleSwitch IsChecked="{Binding DiffSingerMergeOverlappingPhrases}"/>
             </Grid>
             <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  IsEnabled="{Binding DiffSingerMergeOverlappingPhrases}"
+                  IsEnabled="{Binding DiffSingerManualMergeControlsEnabled}"
+                  ToolTip.Tip="{DynamicResource prefs.diffsinger.mergegapextra.hint}">
+              <TextBlock Text="{DynamicResource prefs.diffsinger.mergegapextra}"/>
+              <c:WorkspacePanelComboBox Classes="workspacePanelCombo" Grid.Column="1" Width="120"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        ItemsSource="{Binding DiffSingerMergeGapExtraLabels}"
+                                        SelectedIndex="{Binding DiffSingerMergeGapExtraIndex}"/>
+            </Grid>
+            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
+                  IsEnabled="{Binding DiffSingerManualMergeControlsEnabled}"
                   ToolTip.Tip="{DynamicResource prefs.rendering.mergephrases}">
               <TextBlock Text="{DynamicResource prefs.rendering.mergephrases}"/>
               <c:WorkspacePanelComboBox Classes="workspacePanelCombo" Grid.Column="1" Width="120"

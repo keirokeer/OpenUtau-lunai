@@ -8,6 +8,7 @@ using Avalonia.Styling;
 using OpenUtau.App;
 using OpenUtau.App.ViewModels;
 using OpenUtau.Core;
+using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
@@ -345,6 +346,41 @@ namespace OpenUtau.App.Controls {
                                 context.DrawRectangle(ThemeManager.BackgroundBrush, pen, new Rect(new Point(-2, 1.5), size), 6, 6);
                                 textLayout.Draw(context, new Point());
                             }
+                        }
+                    }
+                }
+            }
+
+            if (diffSingerMode && usePhonemeBars) {
+                RenderMergeGaps(context, viewModel, part, leftTick, rightTick, barY, barHeight);
+            }
+        }
+
+        void RenderMergeGaps(
+                DrawingContext context, NotesViewModel viewModel, UVoicePart part,
+                double leftTick, double rightTick, double barY, double barHeight) {
+            foreach (var gap in MergeGapUtil.Enumerate(part)) {
+                if (gap.EndTick < leftTick || gap.StartTick > rightTick) {
+                    continue;
+                }
+                double xLeft = viewModel.TickToneToPoint(gap.StartTick, 0).X;
+                double xRight = viewModel.TickToneToPoint(gap.EndTick, 0).X;
+                double width = Math.Max(2, xRight - xLeft);
+                var rect = new Rect(xLeft, barY, width, barHeight);
+                // Same bar as a normal phoneme, fill at half opacity.
+                using (context.PushOpacity(0.5)) {
+                    context.DrawRectangle(ThemeManager.PhonemeEmptyBrush, null, rect);
+                }
+                context.DrawLine(ThemeManager.NoteBorderPen, new Point(xLeft, barY), new Point(xLeft, barY + barHeight));
+                if (viewModel.TickWidth > ViewConstants.PianoRollTickWidthShowDetails) {
+                    string label = gap.Phoneme;
+                    var brush = ThemeManager.ForegroundBrush!;
+                    var layout = TextLayoutCache.Get(label, brush, 14, false);
+                    var clip = new Rect(xLeft, barY, width, barHeight);
+                    using (context.PushClip(clip)) {
+                        double textY = barY + (barHeight - layout.Height) / 2;
+                        using (context.PushTransform(Matrix.CreateTranslation(xLeft + 2, textY))) {
+                            layout.Draw(context, new Point());
                         }
                     }
                 }

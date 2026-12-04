@@ -50,10 +50,21 @@ namespace OpenUtau.Core.Ustx {
         public List<UCurve> curves = new List<UCurve>();
         [YamlMember(Order = 102)]
         public List<UMaskedCurve> maskedCurves = new List<UMaskedCurve>();
+        /// <summary>
+        /// DiffSinger merge-gap bridge phonemes: part-relative tick of the gap
+        /// start (previous phoneme End) → SP (silence) or AP (breath).
+        /// </summary>
+        [YamlMember(Order = 103)]
+        public List<UMergeGapPhoneme> mergeGapPhonemes = new List<UMergeGapPhoneme>();
 
         [YamlIgnore] public List<UPhoneme> phonemes = new List<UPhoneme>();
         [YamlIgnore] public int phonemesRevision = 0;
         [YamlIgnore] public List<RenderPhrase> renderPhrases = new List<RenderPhrase>();
+        /// <summary>
+        /// Smart merge: part-relative tick ranges of logical merge groups (before ≤3s packing).
+        /// Empty when Smart merge is off.
+        /// </summary>
+        [YamlIgnore] public List<(int StartTick, int EndTick)> smartMergeOuterRanges = new();
 
         [YamlIgnore] private PhonemizerResponse phonemizerResponse;
         [YamlIgnore] private Dictionary<string, Phonemizer> overridePhonemizers = new Dictionary<string, Phonemizer>();
@@ -419,6 +430,7 @@ namespace OpenUtau.Core.Ustx {
                 lock (this) {
                     phraseAppliedGeneration = generation;
                     renderPhrases.Clear();
+                    smartMergeOuterRanges.Clear();
                 }
                 phraseGate.MarkCompleted(generation);
                 return;
@@ -458,6 +470,17 @@ namespace OpenUtau.Core.Ustx {
                     phraseAppliedGeneration = source.Generation;
                     renderPhrases.Clear();
                     renderPhrases.AddRange(phrases);
+                    smartMergeOuterRanges.Clear();
+                    if (source.SmartMerge && source.LogicalMergeGroups != null && source.Phonemes.Length > 0) {
+                        foreach (var (start, end) in source.LogicalMergeGroups) {
+                            if (start >= end || end > source.Phonemes.Length) {
+                                continue;
+                            }
+                            int startTick = source.Phonemes[start].Position;
+                            int endTick = source.Phonemes[end - 1].End;
+                            smartMergeOuterRanges.Add((startTick, endTick));
+                        }
+                    }
                 }
             }
             if (!applied) {
@@ -518,9 +541,30 @@ namespace OpenUtau.Core.Ustx {
                 notes = new SortedSet<UNote>(notes.Select(note => note.Clone())),
                 curves = curves.Select(c => c.Clone()).ToList(),
                 maskedCurves = maskedCurves.Select(c => c.Clone()).ToList(),
+                mergeGapPhonemes = mergeGapPhonemes
+                    .Select(g => g?.Clone())
+                    .Where(g => g != null)
+                    .Cast<UMergeGapPhoneme>()
+                    .ToList(),
                 Duration = Duration,
             };
         }
+    }
+
+    /// <summary>Persisted SP/AP choice for a DiffSinger merged-phrase rest.</summary>
+    public class UMergeGapPhoneme {
+        public const string Silence = "SP";
+        public const string Breath = "AP";
+
+        /// <summary>Part-relative tick where the gap starts (previous phoneme End).</summary>
+        public int position;
+        /// <summary>"SP" or "AP".</summary>
+        public string phoneme = Silence;
+
+        public UMergeGapPhoneme Clone() => new UMergeGapPhoneme {
+            position = position,
+            phoneme = phoneme,
+        };
     }
 
     public class UWavePart : UPart {

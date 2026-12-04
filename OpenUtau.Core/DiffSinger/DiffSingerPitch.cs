@@ -126,7 +126,8 @@ namespace OpenUtau.Core.DiffSinger
                 ? DiffSingerPhonemeMapper.ForPitch(this)
                 : null;
 
-            var startMs = phrase.phones[0].positionMs - DiffSingerUtils.GetHeadMs(frameMs);
+            var startMs = DiffSingerUtils.PitchInferenceStartMs(
+                phrase, DiffSingerUtils.GetHeadMs(frameMs));
             int headFrames = DiffSingerUtils.headFrames;
             int tailFrames = DiffSingerUtils.tailFrames;
             //Check if all (possibly remapped) phonemes are defined in dsdict.yaml (for their types)

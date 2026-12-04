@@ -397,16 +397,29 @@ namespace OpenUtau.Core.Util {
             public bool DiffSingerPhonemePanelAuto = true;
             public bool DiffSingerShowRenderPhraseBoundaries = false;
             /// <summary>
+            /// Self-contained DiffSinger merge: gap 0.5s, no length cap, sub-phrases
+            /// ≤3s with context phones and mid-SP/AP crossfade. Does not rewrite the
+            /// manual merge prefs; those controls are disabled while this is on.
+            /// </summary>
+            public bool DiffSingerSmartMerge = false;
+            /// <summary>Draw outer logical-merge and sub-phrase boundaries for Smart merge.</summary>
+            public bool DiffSingerSmartMergeBoundaries = false;
+            /// <summary>
             /// When true, DiffSinger merges adjacent render phrases whose head/tail
             /// padding would overlap (upstream default). Lunai defaults to false so
             /// nearby notes keep separate phrase boundaries unless the user opts in.
             /// </summary>
             public bool DiffSingerMergeOverlappingPhrases = false;
             /// <summary>
-            /// Cap on merged phrase length in seconds when phrase merging is active.
-            /// 0 means Auto (no cap). Used with DiffSingerMergeOverlappingPhrases / ShouldMergePhrases.
+            /// Extra gap (seconds) beyond DiffSinger head+tail SP overlap that still
+            /// allows phrase merge. 0 = merge only when SP would touch/overlap.
             /// </summary>
-            public float MergePhrasesSec = 0;
+            public float DiffSingerMergeGapExtraSec = 0.5f;
+            /// <summary>
+            /// Cap on merged phrase length in seconds when phrase merging is active.
+            /// 0 means no limit. Used with DiffSingerMergeOverlappingPhrases / ShouldMergePhrases.
+            /// </summary>
+            public float MergePhrasesSec = 5;
             public bool DiffSingerShowPhonemeVarianceRemapPreview = false;
             /// <summary>
             /// Singer id of a DiffSinger bank with a pitch model used by Ctrl+Alt+Shift+R

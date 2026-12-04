@@ -177,6 +177,39 @@ namespace OpenUtau.Core.DiffSinger {
             return GetTailMs(singer.dsConfig.frameMs());
         }
 
+        /// <summary>
+        /// Absolute ms of frame 0 in the padded model timeline (head SP, then any
+        /// Smart-merge leading context + seam, then owned phones). Subsequent
+        /// sub-phrases must use this — not <c>firstPhone - headMs</c> alone —
+        /// or pitch/curves shift by the context duration.
+        /// </summary>
+        public static double InferenceStartMs(RenderPhrase phrase, double headMs) {
+            if (phrase.phones == null || phrase.phones.Length == 0) {
+                return phrase.positionMs - headMs;
+            }
+            double beforeFirstPhoneMs = headMs;
+            if (phrase.smartLeadingContext is { } lead && lead.DurationMs > 0) {
+                beforeFirstPhoneMs += lead.DurationMs;
+                beforeFirstPhoneMs += Math.Max(0, phrase.phones[0].positionMs - lead.EndMs);
+                return phrase.phones[0].positionMs - beforeFirstPhoneMs;
+            }
+            // Historic SampleCurve / layout anchor when there is no smart context.
+            return phrase.positionMs - headMs;
+        }
+
+        /// <summary>Pitch/note timelines historically anchored at first phone − head.</summary>
+        public static double PitchInferenceStartMs(RenderPhrase phrase, double headMs) {
+            if (phrase.phones == null || phrase.phones.Length == 0) {
+                return phrase.positionMs - headMs;
+            }
+            double beforeFirstPhoneMs = headMs;
+            if (phrase.smartLeadingContext is { } lead && lead.DurationMs > 0) {
+                beforeFirstPhoneMs += lead.DurationMs;
+                beforeFirstPhoneMs += Math.Max(0, phrase.phones[0].positionMs - lead.EndMs);
+            }
+            return phrase.phones[0].positionMs - beforeFirstPhoneMs;
+        }
+
         public static int[] DurationsMsToFrames(IEnumerable<double> durationsMs, double frameMs) {
             var result = new List<int>();
             double accumulatedMs = 0;
@@ -194,21 +227,48 @@ namespace OpenUtau.Core.DiffSinger {
         }
 
         /// <summary>
-        /// Model segments of a phrase: head "SP", phonemes (with an "SP"
-        /// silence segment per inter-phoneme gap, since merged phrases can
-        /// bridge gaps), and tail "SP". PhoneIndex is -1 for non-phonemes.
+        /// Model segments of a phrase: head "SP", optional Smart-merge leading
+        /// context, phonemes (with SP/AP per inter-phoneme gap), optional trailing
+        /// context, and tail "SP". PhoneIndex is -1 for non-phonemes / context.
         /// </summary>
         public static List<(string Phoneme, double DurationMs, int PhoneIndex)> PaddedSegments(
             RenderPhrase phrase, double frameMs, int headFrames, int tailFrames) {
             var result = new List<(string, double, int)> { ("SP", headFrames * frameMs, -1) };
+            if (phrase.smartLeadingContext is { } lead && lead.DurationMs > 0) {
+                result.Add((lead.Phoneme, lead.DurationMs, -1));
+                // Gap between leading context end and first owned phone (seam SP/AP).
+                if (phrase.phones.Length > 0) {
+                    double seamMs = phrase.phones[0].positionMs - lead.EndMs;
+                    if (seamMs > 0) {
+                        result.Add((phrase.smartLeadingSeamPhoneme ?? "SP", seamMs, -1));
+                    }
+                }
+            }
             for (int i = 0; i < phrase.phones.Length; ++i) {
                 if (i > 0) {
                     double gapMs = phrase.phones[i].positionMs - phrase.phones[i - 1].endMs;
                     if (gapMs > 0) {
-                        result.Add(("SP", gapMs, -1));
+                        string gapPh = "SP";
+                        int gapIndex = i - 1;
+                        if (phrase.interPhoneGapPhonemes != null
+                            && gapIndex >= 0
+                            && gapIndex < phrase.interPhoneGapPhonemes.Length
+                            && !string.IsNullOrEmpty(phrase.interPhoneGapPhonemes[gapIndex])) {
+                            gapPh = phrase.interPhoneGapPhonemes[gapIndex]!;
+                        }
+                        result.Add((gapPh, gapMs, -1));
                     }
                 }
                 result.Add((phrase.phones[i].phoneme, phrase.phones[i].durationMs, i));
+            }
+            if (phrase.smartTrailingContext is { } trail && trail.DurationMs > 0) {
+                if (phrase.phones.Length > 0) {
+                    double seamMs = trail.PositionMs - phrase.phones[^1].endMs;
+                    if (seamMs > 0) {
+                        result.Add((phrase.smartTrailingSeamPhoneme ?? "SP", seamMs, -1));
+                    }
+                }
+                result.Add((trail.Phoneme, trail.DurationMs, -1));
             }
             result.Add(("SP", tailFrames * frameMs, -1));
             return result;
@@ -356,7 +416,7 @@ namespace OpenUtau.Core.DiffSinger {
             if (notes.Length == 0) {
                 throw new InvalidDataException("DiffSinger script export requires at least one note.");
             }
-            double offsetMs = phrase.phones[0].positionMs - headMs;
+            double offsetMs = PitchInferenceStartMs(phrase, headMs);
             var noteSeq = new List<int> { 0 };
             var noteDurMs = new List<double> { Math.Max(0, notes[0].positionMs - offsetMs) };
             var noteSlur = new List<int> { 0 };
@@ -486,13 +546,14 @@ namespace OpenUtau.Core.DiffSinger {
                 return result;
             }
 
-            var startMs = phrase.positionMs - headFrames * frameMs;
+            var startMs = InferenceStartMs(phrase, headFrames * frameMs);
             // Batch ms→tick once per curve sample instead of per-frame MsPosToTickPos.
             Span<int> tickBuf = length <= 4096
                 ? stackalloc int[length]
                 : new int[length];
             phrase.timeAxis.SampleMsToTickPos(startMs, frameMs, tickBuf);
-            int leadingOffset = phrase.position - phrase.leading;
+            // pitches[0] is at position - pitchLeading (may include DiffSinger head SP).
+            int leadingOffset = phrase.position - phrase.pitchLeading;
             for (int i = 0; i < length; i++) {
                 int ticks = tickBuf[i] - leadingOffset;
                 double index = (double)ticks / interval;

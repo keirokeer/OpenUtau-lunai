@@ -226,7 +226,13 @@ namespace OpenUtau.Core.Render {
                 }
             }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, uiScheduler);
             if (wait) {
-                task.Wait();
+                try {
+                    task.Wait();
+                } catch (AggregateException ae) when (
+                    ae.InnerExceptions.Count > 0 &&
+                    ae.InnerExceptions.All(e => e is OperationCanceledException)) {
+                    // Export/wait path cancelled mid-render — treat as empty progress.
+                }
             }
             // Build the final mix.  All tracks (FX-wrapped or dry) sum into
             // a single WaveMix.  Bypass-as-pointer-identity in WrapWith keeps
@@ -387,6 +393,7 @@ namespace OpenUtau.Core.Render {
             // Small parallel degree: Classic/multi-phrase prerender; DiffSinger still
             // serializes on LifecycleLock/DML, but Classic phrases overlap usefully.
             int maxParallel = Math.Clamp(Preferences.Default.NumRenderThreads, 1, 2);
+            try {
             Parallel.ForEach(
                 tupleArray,
                 new ParallelOptions {
@@ -463,7 +470,7 @@ namespace OpenUtau.Core.Render {
                         int totalSamples = Math.Max(samplesA.Length, samplesB.Length);
                         int frameCount = Math.Max(1, (totalSamples - fftSize) / hopSize + 1);
                         float[] frameRatios = new float[frameCount];
-                        int pitchStart = phrase.position - phrase.leading;
+                        int pitchStart = phrase.position - phrase.pitchLeading;
                         for (int f = 0; f < frameCount; f++) {
                             double timeMs = phrase.positionMs - phrase.leadingMs
                                 + (double)(f * hopSize) / 44100.0 * 1000.0;
@@ -512,6 +519,13 @@ namespace OpenUtau.Core.Render {
                     DocManager.Inst.ExecuteCmd(new PartRenderedNotification(request.part));
                 }
             });
+            } catch (OperationCanceledException) {
+                // A newer edit cancelled this pass via CancellationToken — expected,
+                // not a render failure (VS would otherwise break on first-chance OCE).
+            } catch (AggregateException ae) when (
+                ae.InnerExceptions.Count > 0 &&
+                ae.InnerExceptions.All(e => e is OperationCanceledException)) {
+            }
             progress.Clear();
             // Immediate final refresh once the pass is done.
             DocManager.Inst.ExecuteCmd(new WaveformReadyNotification());

@@ -13,6 +13,7 @@ using OpenUtau.App;
 using OpenUtau.App.ViewModels;
 using OpenUtau.Core;
 using OpenUtau.Core.DiffSinger;
+using OpenUtau.Core.Editing;
 using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Api;
@@ -659,6 +660,7 @@ namespace OpenUtau.App.Controls {
                         }
                     }
                     RenderDiffSingerPhraseBoundaries(leftTick, rightTick, viewModel, context);
+                    RenderSmartMergeBoundaries(leftTick, rightTick, viewModel, context);
                     if (!hidePitch) {
                         RenderPhonemeTimingGuides(leftTick, rightTick, viewModel, context);
                         using (context.PushOpacity(PitchFocusCenterLineOpacity)) {
@@ -679,6 +681,7 @@ namespace OpenUtau.App.Controls {
                     RenderOtherPartsOnTrack(viewModel, context, leftTick, rightTick, noteCornerRadius);
                     RenderNoteBodies();
                     RenderDiffSingerPhraseBoundaries(leftTick, rightTick, viewModel, context);
+                    RenderSmartMergeBoundaries(leftTick, rightTick, viewModel, context);
                     if (ShowFinalPitch && !hidePitch) {
                         RenderFinalPitch(leftTick, rightTick, viewModel, context);
                         RenderVocoderPitch(leftTick, rightTick, viewModel, context);
@@ -998,7 +1001,123 @@ namespace OpenUtau.App.Controls {
         }
 
         private static readonly IDashStyle PhraseBoundaryDashStyle = new ImmutableDashStyle(new double[] { 4, 2, 1, 2 }, 0);
+        private static readonly IDashStyle SmartMergeOuterDashStyle = new ImmutableDashStyle(new double[] { 8, 3 }, 0);
+        private static readonly IDashStyle SmartMergeSubDashStyle = new ImmutableDashStyle(new double[] { 2, 2 }, 0);
         private static readonly IBrush PhraseOverlapBrush = new ImmutableSolidColorBrush(Color.FromRgb(0xFF, 0x8C, 0x00));
+
+        private void RenderSmartMergeBoundaries(double viewLeftTick, double viewRightTick, NotesViewModel viewModel, DrawingContext context) {
+            if (!Preferences.Default.DiffSingerSmartMerge
+                || !Preferences.Default.DiffSingerSmartMergeBoundaries) {
+                return;
+            }
+            if (!TryGetDiffSingerRenderer(viewModel, out var renderer)) {
+                return;
+            }
+            var accent = ThemeManager.AccentBrush3;
+            var outerPen = new Pen(accent, 1.5) { DashStyle = SmartMergeOuterDashStyle };
+            var subPen = new Pen(accent, 1) { DashStyle = SmartMergeSubDashStyle };
+            var outerRailPen = new Pen(accent, 2.5);
+            var subRailPen = new Pen(accent, 1.5);
+            var fadeBrush = PhraseOverlapBrush;
+
+            (int StartTick, int EndTick)[] outer;
+            RenderPhrase[] phrases;
+            lock (Part!) {
+                outer = Part!.smartMergeOuterRanges.ToArray();
+                phrases = Part!.renderPhrases.ToArray();
+            }
+            foreach (var (startTick, endTick) in outer) {
+                if (startTick >= viewRightTick || endTick <= viewLeftTick) {
+                    continue;
+                }
+                DrawPhraseBoundaryLine(context, outerPen, viewModel.TickToneToPoint(startTick, 0).X);
+                DrawPhraseBoundaryLine(context, outerPen, viewModel.TickToneToPoint(endTick, 0).X);
+                double startX = Math.Clamp(viewModel.TickToneToPoint(startTick, 0).X, 0, Bounds.Width);
+                double endX = Math.Clamp(viewModel.TickToneToPoint(endTick, 0).X, 0, Bounds.Width);
+                if (endX > startX) {
+                    context.DrawLine(outerRailPen, new Point(startX, 4.5), new Point(endX, 4.5));
+                }
+            }
+
+            // Numbered sub-phrase spans + fade bands on Smart seams.
+            var bounds = new (RenderPhrase Phrase, double StartTick, double EndTick)[phrases.Length];
+            for (int i = 0; i < phrases.Length; i++) {
+                var (s, e) = GetRenderedPhraseTickBounds(phrases[i], renderer);
+                bounds[i] = (phrases[i], s, e);
+            }
+            void DrawSubGroup(List<int> indices) {
+                for (int n = 0; n < indices.Count; n++) {
+                    int i = indices[n];
+                    var (phrase, startTick, endTick) = bounds[i];
+                    if (startTick >= viewRightTick || endTick <= viewLeftTick) {
+                        continue;
+                    }
+                    DrawPhraseBoundaryLine(context, subPen, viewModel.TickToneToPoint(startTick, 0).X);
+                    DrawPhraseBoundaryLine(context, subPen, viewModel.TickToneToPoint(endTick, 0).X);
+                    double startX = Math.Clamp(viewModel.TickToneToPoint(startTick, 0).X, 0, Bounds.Width);
+                    double endX = Math.Clamp(viewModel.TickToneToPoint(endTick, 0).X, 0, Bounds.Width);
+                    if (endX > startX) {
+                        context.DrawLine(subRailPen, new Point(startX, 12.5), new Point(endX, 12.5));
+                    }
+                    if (viewModel.TickWidth > ViewConstants.PianoRollTickWidthShowDetails) {
+                        var label = TextLayoutCache.Get($"{n + 1}", accent, 11, true);
+                        double labelX = Math.Clamp(startX + 3, 0, Math.Max(0, Bounds.Width - label.Width));
+                        using (context.PushTransform(Matrix.CreateTranslation(labelX, 14))) {
+                            label.Draw(context, new Point());
+                        }
+                    }
+                    // Fade zone at the end of the shared SP/AP (matches audio ownership).
+                    if (n + 1 >= indices.Count) {
+                        continue;
+                    }
+                    var next = bounds[indices[n + 1]].Phrase;
+                    if (Part == null
+                        || !phrase.smartTrailingSeam || !next.smartLeadingSeam
+                        || !SmartMergeAudioTrim.TryGetSeamMs(
+                            phrase, trailing: true, out double seamStartMs, out double seamEndMs)) {
+                        continue;
+                    }
+                    double fadeMs = SmartMergeAudioTrim.FadeMsForSeam(seamEndMs - seamStartMs);
+                    int fadeEndTick = phrase.timeAxis.MsPosToTickPos(seamEndMs) - Part.position;
+                    int fadeStartTick = phrase.timeAxis.MsPosToTickPos(seamEndMs - fadeMs) - Part.position;
+                    if (fadeEndTick < viewLeftTick || fadeStartTick > viewRightTick) {
+                        continue;
+                    }
+                    double fx0 = Math.Clamp(viewModel.TickToneToPoint(fadeStartTick, 0).X, 0, Bounds.Width);
+                    double fx1 = Math.Clamp(viewModel.TickToneToPoint(fadeEndTick, 0).X, 0, Bounds.Width);
+                    if (fx1 <= fx0) {
+                        continue;
+                    }
+                    using (context.PushOpacity(0.4)) {
+                        context.DrawRectangle(fadeBrush, null, new Rect(fx0, 0, fx1 - fx0, 18));
+                    }
+                    // Marker at the end of SP/AP (where sub-phrases meet after fade).
+                    DrawPhraseBoundaryLine(
+                        context, new Pen(fadeBrush, 1.5), viewModel.TickToneToPoint(fadeEndTick, 0).X);
+                }
+            }
+
+            if (outer.Length > 0) {
+                foreach (var (oStart, oEnd) in outer) {
+                    var group = new List<int>();
+                    for (int i = 0; i < bounds.Length; i++) {
+                        double mid = 0.5 * (bounds[i].StartTick + bounds[i].EndTick);
+                        if (mid >= oStart && mid <= oEnd) {
+                            group.Add(i);
+                        }
+                    }
+                    if (group.Count > 0) {
+                        DrawSubGroup(group);
+                    }
+                }
+            } else {
+                var all = new List<int>(phrases.Length);
+                for (int i = 0; i < phrases.Length; i++) {
+                    all.Add(i);
+                }
+                DrawSubGroup(all);
+            }
+        }
 
         private void RenderDiffSingerPhraseBoundaries(double viewLeftTick, double viewRightTick, NotesViewModel viewModel, DrawingContext context) {
             if (!Preferences.Default.DiffSingerShowRenderPhraseBoundaries) {
@@ -1089,7 +1208,9 @@ namespace OpenUtau.App.Controls {
             } catch {
                 // Rendering invalid singers should not break piano roll painting.
             }
-            return (phrase.position - phrase.leading - Part.position, phrase.end - Part.position);
+            return (
+                phrase.position - phrase.pitchLeading - Part.position,
+                phrase.end + phrase.pitchTrailing - Part.position);
         }
 
         private void RenderPitchBend(UNote note, NotesViewModel viewModel, DrawingContext context) {
@@ -1232,32 +1353,54 @@ namespace OpenUtau.App.Controls {
         private void RenderFinalPitch(
             double leftTick, double rightTick, NotesViewModel viewModel, DrawingContext context,
             double? thickness = null) {
-            IPen pen = ThemeManager.FinalPitchPen!;
-            if (thickness.HasValue && pen.Brush != null) {
-                pen = new Pen(pen.Brush, thickness.Value);
+            IBrush? brush = ThemeManager.FinalPitchPen?.Brush;
+            if (brush == null) {
+                return;
             }
+            double penW = thickness ?? (ThemeManager.FinalPitchPen?.Thickness ?? 1);
+            var pen = new Pen(brush, penW);
             lock (Part!) {
-                foreach (var phrase in Part!.renderPhrases) {
-                    if (phrase.position - Part.position > rightTick || phrase.end - Part.position < leftTick) {
+                var phrases = Part!.renderPhrases;
+                for (int pi = 0; pi < phrases.Count; pi++) {
+                    var phrase = phrases[pi];
+                    var prev = pi > 0 ? phrases[pi - 1] : null;
+                    var next = pi + 1 < phrases.Count ? phrases[pi + 1] : null;
+                    int pitchStart = phrase.position - phrase.pitchLeading - Part.position;
+                    int pitchEnd = phrase.end + phrase.pitchTrailing - Part.position;
+                    int phraseStartRel = phrase.position - Part.position;
+                    int phraseEndRel = phrase.end - Part.position;
+                    // Only iterate body + 80ms head/tail stubs — skip invisible SP pads.
+                    var (visStart, visEnd) = LoadRenderedPitch.PitchDisplayTickWindow(
+                        phrase, phraseStartRel, phraseEndRel, pitchStart, pitchEnd, Part.position,
+                        prev, next);
+                    if (visStart > rightTick || visEnd < leftTick) {
                         continue;
                     }
-                    int pitchStart = phrase.position - phrase.leading - Part.position;
-                    int startIdx = (int)Math.Max(0, (leftTick - pitchStart) / 5);
-                    int endIdx = (int)Math.Min(phrase.pitches.Length, (rightTick - pitchStart) / 5 + 1);
+                    int startIdx = (int)Math.Max(0, (Math.Max(leftTick, visStart) - pitchStart) / 5);
+                    int endIdx = (int)Math.Min(
+                        phrase.pitches.Length,
+                        (Math.Min(rightTick, visEnd) - pitchStart) / 5 + 1);
                     if (endIdx <= startIdx) {
                         continue;
                     }
                     points.Clear();
+                    void FlushPitchSegment() {
+                        if (points.Count >= 2) {
+                            context.DrawGeometry(null, pen, new PolylineGeometry(points.ToArray(), false));
+                        }
+                        points.Clear();
+                    }
                     for (int i = startIdx; i < endIdx; ++i) {
                         int t = pitchStart + i * 5;
+                        if (LoadRenderedPitch.SkipSpPitchSampleForDisplay(
+                                t, phraseStartRel, phraseEndRel, phrase, prev, next, Part.position)) {
+                            FlushPitchSegment();
+                            continue;
+                        }
                         float p = phrase.pitches[i];
                         points.Add(viewModel.TickToneToPoint(t, p / 100 - 0.5));
                     }
-                    if (points.Count < 2) {
-                        continue;
-                    }
-                    var polyline = new PolylineGeometry(points.ToArray(), false);
-                    context.DrawGeometry(null, pen, polyline);
+                    FlushPitchSegment();
                 }
             }
         }
@@ -1291,10 +1434,11 @@ namespace OpenUtau.App.Controls {
                     if (phrase.vocoderPitch == null || phrase.vocoderPitch.Length == 0) {
                         continue;
                     }
-                    if (phrase.position - Part.position > rightTick || phrase.end - Part.position < leftTick) {
+                    int pitchStart = phrase.position - phrase.pitchLeading - Part.position;
+                    int pitchEnd = phrase.end + phrase.pitchTrailing - Part.position;
+                    if (pitchStart > rightTick || pitchEnd < leftTick) {
                         continue;
                     }
-                    int pitchStart = phrase.position - phrase.leading - Part.position;
                     int startIdx = (int)Math.Max(0, (leftTick - pitchStart) / 5);
                     int endIdx = (int)Math.Min(
                         Math.Min(phrase.pitches.Length, phrase.vocoderPitch.Length),

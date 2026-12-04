@@ -5,6 +5,8 @@ using Avalonia;
 using Avalonia.Media.TextFormatting;
 using OpenUtau.App.Controls;
 using OpenUtau.Core;
+using OpenUtau.Core.Editing;
+using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 
@@ -56,6 +58,14 @@ namespace OpenUtau.App.ViewModels {
         public bool hit;
         /// <summary>When true, tag line was hit; when false (and hit), phoneme line was hit. Only in DiffSinger phoneme panel mode.</summary>
         public bool hitTagLine;
+        public Point point;
+    }
+
+    public struct MergeGapHitInfo {
+        public bool hit;
+        public int startTick;
+        public int endTick;
+        public string phoneme;
         public Point point;
     }
 
@@ -308,6 +318,15 @@ namespace OpenUtau.App.ViewModels {
             if (note == null) {
                 return null;
             }
+            // Outside the note body (rest / lead-in / smart-merge seam): use the
+            // render-phrase curve so full-gap portamento matches Overwrite mode.
+            // note.pitch.Sample only knows the default ~40ms scoop and warps seams.
+            if (tick < note.position || tick >= note.End) {
+                var gapPitch = SamplePhrasePitchBeforeDeviation(tick);
+                if (gapPitch != null) {
+                    return gapPitch;
+                }
+            }
             double pitch = note.AdjustedTone * 100;
             pitch += note.pitch.Sample(viewModel.Project, viewModel.Part, note, tick) ?? 0;
             if (note.Next != null && note.Next.position == note.End) {
@@ -320,24 +339,80 @@ namespace OpenUtau.App.ViewModels {
         }
 
         public double? SampleOverwritePitch(Point point) {
+            if (viewModel.Part == null) {
+                return null;
+            }
+            return SamplePhrasePitchBeforeDeviation(viewModel.PointToTick(point));
+        }
+
+        /// <summary>
+        /// Phrase pitch before PITD (notes + vibrato + bends + merge/smart-seam portamento).
+        /// Phrase body wins; overlapping SP pads split at the midpoint (same as PITD write).
+        /// </summary>
+        double? SamplePhrasePitchBeforeDeviation(double partRelTick) {
             if (viewModel.Part == null || viewModel.Part.renderPhrases.Count == 0) {
                 return null;
             }
-            double tick = viewModel.PointToTick(point);
-            double absTick = tick + viewModel.Part.position;
-
-            var phrase = viewModel.Part.renderPhrases.FirstOrDefault(p => p.end >= absTick);
-            if (phrase == null) {
-                phrase = viewModel.Part.renderPhrases.Last();
-            }
+            var phrase = FindPhraseForPitchTick(viewModel.Part, partRelTick);
             if (phrase == null || phrase.pitchesBeforeDeviation.Length == 0) {
                 return null;
             }
-            var curve = phrase.pitchesBeforeDeviation;
-            int phraseStartRel = phrase.position - viewModel.Part.position;
-            var pitchIndex = (int)Math.Round((tick - phraseStartRel + phrase.leading) / 5.0);
-            pitchIndex = Math.Clamp(pitchIndex, 0, curve.Length - 1);
-            return curve[pitchIndex];
+            int pitchStartRel = phrase.position - viewModel.Part.position - phrase.pitchLeading;
+            int pitchIndex = (int)Math.Round((partRelTick - pitchStartRel) / 5.0);
+            pitchIndex = Math.Clamp(pitchIndex, 0, phrase.pitchesBeforeDeviation.Length - 1);
+            return phrase.pitchesBeforeDeviation[pitchIndex];
+        }
+
+        /// <summary>
+        /// Which render phrase owns <paramref name="partRelTick"/> for pitch sampling /
+        /// draw-tool base pitch. Must not pick a neighbour whose trailing SP merely
+        /// overlaps this phrase's notes (that warped draw/overwrite on phrase B).
+        /// </summary>
+        internal static RenderPhrase? FindPhraseForPitchTick(UVoicePart part, double partRelTick) {
+            var phrases = part.renderPhrases;
+            if (phrases.Count == 0) {
+                return null;
+            }
+            // 1) Phone body always wins — never sample A's tail while on B's notes.
+            for (int i = 0; i < phrases.Count; i++) {
+                var p = phrases[i];
+                int bodyStart = p.position - part.position;
+                int bodyEnd = p.end - part.position;
+                if (partRelTick >= bodyStart && partRelTick < bodyEnd) {
+                    return p;
+                }
+            }
+            // 2) Head/tail SP: midpoint ownership when pads overlap (normal or smart).
+            for (int i = 0; i < phrases.Count; i++) {
+                var p = phrases[i];
+                int phraseStart = p.position - part.position;
+                int phraseEnd = p.end - part.position;
+                double pitchStart = phraseStart - p.pitchLeading;
+                double pitchEnd = phraseEnd + p.pitchTrailing;
+                if (partRelTick < pitchStart || partRelTick > pitchEnd) {
+                    continue;
+                }
+                var prev = i > 0 ? phrases[i - 1] : null;
+                var next = i + 1 < phrases.Count ? phrases[i + 1] : null;
+                if (partRelTick < phraseStart) {
+                    if (prev != null
+                        && LoadRenderedPitch.TrySpOverlapMid(prev, p, part.position, out int mid)
+                        && partRelTick < mid) {
+                        continue; // earlier phrase owns this half of the overlap
+                    }
+                    return p;
+                }
+                if (partRelTick >= phraseEnd) {
+                    if (next != null
+                        && LoadRenderedPitch.TrySpOverlapMid(p, next, part.position, out int mid)
+                        && partRelTick > mid) {
+                        continue; // later phrase owns this half
+                    }
+                    return p;
+                }
+            }
+            return phrases.FirstOrDefault(p => p.end - part.position >= partRelTick)
+                ?? phrases.LastOrDefault();
         }
 
         /// <summary>
@@ -349,17 +424,12 @@ namespace OpenUtau.App.ViewModels {
                 return null;
             }
             double tick = viewModel.PointToTick(point);
-            double absTick = tick + viewModel.Part.position;
-
-            var phrase = viewModel.Part.renderPhrases.FirstOrDefault(p => p.end >= absTick);
-            if (phrase == null && viewModel.Part.renderPhrases.Count > 0) {
-                phrase = viewModel.Part.renderPhrases.Last();
-            }
+            var phrase = FindPhraseForPitchTick(viewModel.Part, tick);
             if (phrase == null || phrase.pitches.Length == 0) {
                 return null;
             }
-            int phraseStartRel = phrase.position - viewModel.Part.position;
-            var pitchIndex = (int)Math.Round((tick - phraseStartRel + phrase.leading) / 5.0);
+            int pitchStartRel = phrase.position - viewModel.Part.position - phrase.pitchLeading;
+            var pitchIndex = (int)Math.Round((tick - pitchStartRel) / 5.0);
             pitchIndex = Math.Clamp(pitchIndex, 0, phrase.pitches.Length - 1);
             return phrase.pitches[pitchIndex];
         }
@@ -418,6 +488,42 @@ namespace OpenUtau.App.ViewModels {
                 }
                 if (result.hit) {
                     return result;
+                }
+            }
+            return default;
+        }
+
+        public MergeGapHitInfo HitTestMergeGap(Point mousePos) {
+            var part = viewModel.Part;
+            if (part == null || !viewModel.ShowPhoneme || !Preferences.Default.DiffSingerPhonemePanelMode) {
+                return default;
+            }
+            double tagStripH = 0;
+            if (part.trackNo < viewModel.Project.tracks.Count) {
+                var track = viewModel.Project.tracks[part.trackNo];
+                if (!PhonemeUIRender.ShouldHideLangPrefixForDisplay(track)) {
+                    tagStripH = ViewConstants.PhonemeTagStripHeight;
+                }
+            }
+            double barY = tagStripH;
+            double barH = viewModel.PhonemePanelHeight;
+            if (mousePos.Y < barY || mousePos.Y > barY + barH) {
+                return default;
+            }
+            foreach (var gap in MergeGapUtil.Enumerate(part)) {
+                double xLeft = viewModel.TickToneToPoint(gap.StartTick, 0).X;
+                double xRight = viewModel.TickToneToPoint(gap.EndTick, 0).X;
+                if (xRight < xLeft + 2) {
+                    xRight = xLeft + 2;
+                }
+                if (mousePos.X >= xLeft && mousePos.X <= xRight) {
+                    return new MergeGapHitInfo {
+                        hit = true,
+                        startTick = gap.StartTick,
+                        endTick = gap.EndTick,
+                        phoneme = gap.Phoneme,
+                        point = mousePos,
+                    };
                 }
             }
             return default;

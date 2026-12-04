@@ -70,7 +70,7 @@ namespace OpenUtau.Core.Render {
         internal float[] Synthesize(RenderPhrase phrase, RenderResult result, int totalSamples) {
             var samples = new float[totalSamples];
             double startMs = result.positionMs - result.leadingMs;
-            int pitchStartTick = phrase.position - phrase.leading;
+            int pitchStartTick = phrase.position - phrase.pitchLeading;
             int frameCount = totalSamples / FrameSize + 2;
             var freq = new double[frameCount];
             for (int i = 0; i < frameCount; ++i) {

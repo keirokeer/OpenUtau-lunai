@@ -284,6 +284,16 @@
   <system:String x:Key="prefs.diffsinger.renderphraseboundaries">Показывать границы фраз рендера</system:String>
   <system:String x:Key="prefs.diffsinger.mergeoverlappingphrases">Объединять перекрывающиеся фразы DiffSinger</system:String>
   <system:String x:Key="prefs.diffsinger.mergeoverlappingphrases.hint">Если соседние фразы перекрылись бы из‑за head/tail padding DiffSinger, рендерить их одной фразой (поведение upstream). В Lunai по умолчанию выключено.</system:String>
+  <system:String x:Key="prefs.diffsinger.smartmerge">Умное объединение</system:String>
+  <system:String x:Key="prefs.diffsinger.smartmerge.hint">Самодостаточный merge: доп. пауза 0.5 с, без лимита длины, нарезка на доп-фразы ≤3 с по SP/AP с контекстом соседней фонемы и кроссфейдом на шве. Блокирует ручные настройки merge ниже.</system:String>
+  <system:String x:Key="prefs.diffsinger.smartmerge.boundaries">Показывать границы умного объединения</system:String>
+  <system:String x:Key="prefs.diffsinger.smartmerge.boundaries.hint">На пианоролле: внешняя рейка merge, пронумерованные доп-фразы и оранжевые зоны fade в конце SP/AP между ними.</system:String>
+  <system:String x:Key="prefs.diffsinger.mergegapextra">Доп. пауза для объединения (сек)</system:String>
+  <system:String x:Key="prefs.diffsinger.mergegapextra.hint">Дополнительная тишина сверх соприкосновения head/tail SP, при которой фразы всё ещё объединяются. «Только SP» — при касании/перекрытии; 0.5–1.5 с позволяют соединять фразы дальше друг от друга.</system:String>
+  <system:String x:Key="prefs.diffsinger.mergegapextra.sponly">Только SP</system:String>
+  <system:String x:Key="prefs.rendering.mergephrases.nolimit">Без лимита</system:String>
+  <system:String x:Key="phoneme.mergegap.sp">SP (тишина)</system:String>
+  <system:String x:Key="phoneme.mergegap.ap">AP (вдох)</system:String>
   <system:String x:Key="prefs.diffsinger.section.cache">Кэш</system:String>
   <system:String x:Key="prefs.diffsinger.section.debug">Отладка</system:String>
   <system:String x:Key="prefs.diffsinger.section.general">Общие</system:String>

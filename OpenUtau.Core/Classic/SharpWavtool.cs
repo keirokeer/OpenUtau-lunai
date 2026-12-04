@@ -139,7 +139,7 @@ namespace OpenUtau.Classic {
         private double GetF0AtSample(RenderPhrase phrase, float sampleIndex) {
             float sampleMs = sampleIndex / 44100f * 1000f;
             int sampleTick = phrase.timeAxis.MsPosToTickPos(phrase.positionMs - phrase.leadingMs + sampleMs);
-            int pitchIndex = (int)Math.Round((double)(sampleTick - (phrase.position - phrase.leading)) / 5);
+            int pitchIndex = (int)Math.Round((double)(sampleTick - (phrase.position - phrase.pitchLeading)) / 5);
             pitchIndex = Math.Clamp(pitchIndex, 0, phrase.pitches.Length - 1);
             return MusicMath.ToneToFreq(phrase.pitches[pitchIndex] / 100);
         }

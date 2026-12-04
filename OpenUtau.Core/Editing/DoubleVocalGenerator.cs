@@ -288,7 +288,7 @@ namespace OpenUtau.Core.Editing {
                         continue;
                     }
                     int pitchIndex = Math.Clamp(
-                        (x - (phrase.position - part.position - phrase.leading)) / 5,
+                        (x - (phrase.position - part.position - phrase.pitchLeading)) / 5,
                         0, phrase.pitchesBeforeDeviation.Length - 1);
                     float basePitch = phrase.pitchesBeforeDeviation[pitchIndex];
                     int y = (int)(result.tones[i] * 100 - basePitch);

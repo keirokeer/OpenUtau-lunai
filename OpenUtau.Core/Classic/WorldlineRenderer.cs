@@ -218,7 +218,7 @@ namespace OpenUtau.Classic {
             }
             for (int i = 0; i < length; i++) {
                 double posMs = phrase.positionMs - phrase.leadingMs + i * frameMs;
-                int ticks = phrase.timeAxis.MsPosToTickPos(posMs) - (phrase.position - phrase.leading);
+                int ticks = phrase.timeAxis.MsPosToTickPos(posMs) - (phrase.position - phrase.pitchLeading);
                 int index = Math.Max(0, (int)((double)ticks / interval));
                 if (index < curve.Length) {
                     result[i] = convert(curve[index]);

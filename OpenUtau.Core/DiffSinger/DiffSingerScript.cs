@@ -169,7 +169,7 @@ namespace OpenUtau.Core.DiffSinger {
                 }
             }
 
-            offsetMs = phrase.phones[0].positionMs - headMs;
+            offsetMs = DiffSingerUtils.PitchInferenceStartMs(phrase, headMs);
         }
 
         private static double[] ComputeVarianceCurve(

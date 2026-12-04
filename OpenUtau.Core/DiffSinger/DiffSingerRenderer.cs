@@ -82,6 +82,14 @@ namespace OpenUtau.Core.DiffSinger {
             }
             float headMs = DiffSingerUtils.GetHeadMs(phrase);
             float tailMs = DiffSingerUtils.GetTailMs(phrase);
+            if (SmartMergeAudioTrim.NeedsTrim(phrase)) {
+                var owned = SmartMergeAudioTrim.GetOwnedWindow(phrase, headMs, tailMs);
+                return new RenderResult() {
+                    leadingMs = owned.LeadingMs,
+                    positionMs = phrase.positionMs,
+                    estimatedLengthMs = owned.EstimatedLengthMs,
+                };
+            }
             return new RenderResult() {
                 leadingMs = headMs,
                 positionMs = phrase.positionMs,
@@ -99,12 +107,20 @@ namespace OpenUtau.Core.DiffSinger {
         }
 
         /// <summary>
-        /// Merging is opt-in (prefs / DiffSinger dock): it changes how the model
+        /// Merging is opt-in (manual toggle or Smart merge): it changes how the model
         /// sees a passage, so it stays off unless the user enables it.
+        /// Default gap rule matches <see cref="IRenderer.GapOverlapsPadding"/> (SP touch);
+        /// effective extra gap comes from <see cref="DiffSingerMergePolicy"/>.
         /// </summary>
         public bool ShouldMergePhrases(UProject project, UTrack track, UPhoneme prev, UPhoneme next) {
-            return Preferences.Default.DiffSingerMergeOverlappingPhrases
-                && IRenderer.GapOverlapsPadding(this, track, prev, next);
+            if (!DiffSingerMergePolicy.MergeEnabled || prev == null || next == null) {
+                return false;
+            }
+            double gapMs = next.PositionMs - prev.EndMs;
+            var (_, tailMs) = PhrasePadding(track.Singer, new[] { prev });
+            var (headMs, _) = PhrasePadding(track.Singer, new[] { next });
+            double extraMs = DiffSingerMergePolicy.ExtraGapSec * 1000.0;
+            return gapMs < headMs + tailMs + extraMs;
         }
 
         public Task<RenderResult> Render(RenderPhrase phrase, Progress progress, int trackNo, CancellationTokenSource cancellation, bool isPreRender, RenderPhraseEvents? renderEvents = null) {
@@ -155,6 +171,21 @@ namespace OpenUtau.Core.DiffSinger {
                         if (result.samples != null) {
                             Wave.WriteMono16Wav(wavPath, result.samples);
                         }
+                    }
+                    if (result.samples != null && SmartMergeAudioTrim.NeedsTrim(phrase)) {
+                        // Cache stores full inference; trim+fade for owned MixPlanner window.
+                        float fullHead = DiffSingerUtils.GetHeadMs(phrase);
+                        float fullTail = DiffSingerUtils.GetTailMs(phrase);
+                        double fullStartMs = SmartMergeAudioTrim.FullInferenceStartMs(phrase, fullHead);
+                        result.samples = SmartMergeAudioTrim.TrimAndFade(
+                            result.samples, phrase, fullHead, fullTail, fullStartMs);
+                        if (result.waveformSamples != null) {
+                            result.waveformSamples = SmartMergeAudioTrim.TrimAndFade(
+                                result.waveformSamples, phrase, fullHead, fullTail, fullStartMs);
+                        }
+                        var owned = SmartMergeAudioTrim.GetOwnedWindow(phrase, fullHead, fullTail);
+                        result.leadingMs = owned.LeadingMs;
+                        result.estimatedLengthMs = owned.EstimatedLengthMs;
                     }
                     if (result.samples != null) {
                         Renderers.ApplyDynamics(phrase, result);
@@ -933,7 +964,7 @@ namespace OpenUtau.Core.DiffSinger {
             var frameMs = result.frameMs;
             var headFrames = result.headFrames;
             var tailFrames = result.tailFrames;
-            var startMs = phrase.positionMs - headFrames * frameMs;
+            var startMs = DiffSingerUtils.InferenceStartMs(phrase, headFrames * frameMs);
             var realCurves = new (string, float[], float[], Func<float, float>)[] {
                 (
                     ENE, result.energy ?? Array.Empty<float>(),

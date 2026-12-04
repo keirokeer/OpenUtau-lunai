@@ -364,7 +364,7 @@ namespace OpenUtau.App.Controls {
                             || phrase.position - part.position > rightTick || phrase.end - part.position < leftTick) {
                         continue;
                     }
-                    int start = phrase.position - phrase.leading - part.position;
+                    int start = phrase.position - phrase.pitchLeading - part.position;
                     int startIdx = (int)Math.Max(0, (leftTick - start) / 5);
                     int endIdx = (int)Math.Min(values.Length, (rightTick - start) / 5 + 1);
                     var points = new Points();

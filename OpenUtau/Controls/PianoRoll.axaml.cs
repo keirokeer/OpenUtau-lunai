@@ -21,6 +21,7 @@ using OpenUtau.App.ViewModels;
 using OpenUtau.App.Views;
 using OpenUtau.Core;
 using OpenUtau.Core.Editing;
+using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using OpenUtau.ViewModels;
@@ -2176,6 +2177,12 @@ namespace OpenUtau.App.Controls {
                         _ = MessageBox.ShowError(RootWindow, clickAliasInfo.phoneme.ErrorException);
                         return;
                     }
+                } else if (args.KeyModifiers == KeyModifiers.None) {
+                    var mergeGapHit = ViewModel.NotesViewModel.HitTest.HitTestMergeGap(point.Position);
+                    if (mergeGapHit.hit) {
+                        OpenMergeGapContextMenu(control, mergeGapHit);
+                        return;
+                    }
                 }
                 var hitInfo = ViewModel.NotesViewModel.HitTest.HitTestPhoneme(point.Position);
                 if (hitInfo.hit) {
@@ -2232,6 +2239,41 @@ namespace OpenUtau.App.Controls {
             }
         }
 
+        void OpenMergeGapContextMenu(Control control, MergeGapHitInfo gapHit) {
+            var part = ViewModel.NotesViewModel.Part;
+            var project = ViewModel.NotesViewModel.Project;
+            if (part == null || project == null) {
+                return;
+            }
+            int gapStart = gapHit.startTick;
+            string current = gapHit.phoneme;
+            var menu = new ContextMenu();
+            void AddItem(string key, string fallback, string phoneme) {
+                bool selected = string.Equals(current, phoneme, StringComparison.OrdinalIgnoreCase);
+                var item = new MenuItem {
+                    Header = ThemeManager.GetString(key) ?? fallback,
+                    Icon = new CheckBox {
+                        Classes = { "menu" },
+                        IsChecked = selected,
+                        IsHitTestVisible = false,
+                    },
+                };
+                item.Click += (_, _) => {
+                    if (string.Equals(MergeGapUtil.GetPhoneme(part, gapStart), phoneme, StringComparison.OrdinalIgnoreCase)) {
+                        return;
+                    }
+                    DocManager.Inst.StartUndoGroup();
+                    DocManager.Inst.ExecuteCmd(new SetMergeGapPhonemeCommand(project, part, gapStart, phoneme));
+                    DocManager.Inst.EndUndoGroup();
+                    MessageBus.Current.SendMessage(new NotesRefreshEvent());
+                };
+                menu.Items.Add(item);
+            }
+            AddItem("phoneme.mergegap.sp", "SP (silence)", UMergeGapPhoneme.Silence);
+            AddItem("phoneme.mergegap.ap", "AP (breath)", UMergeGapPhoneme.Breath);
+            menu.Open(control);
+        }
+
         public void PhonemeCanvasPointerMoved(object sender, PointerEventArgs args) {
             args.Handled = true;
             if (ViewModel?.NotesViewModel?.Part == null) {
@@ -2244,6 +2286,14 @@ namespace OpenUtau.App.Controls {
             var point = args.GetCurrentPoint(control);
             if (editState != null) {
                 editState.Update(point.Pointer, point.Position);
+                return;
+            }
+
+            var mergeGapHit = ViewModel.NotesViewModel.HitTest.HitTestMergeGap(point.Position);
+            if (mergeGapHit.hit) {
+                ViewModel.MouseoverPhoneme(null);
+                Cursor = null;
+                ((IValueTip)this).HideValueTip();
                 return;
             }
             

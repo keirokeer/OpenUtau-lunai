@@ -515,6 +515,7 @@ namespace OpenUtau.Core.Editing {
             var notes = selectedNotes.Count > 0 ? selectedNotes : part.notes.ToList();
             var positions = notes.Select(n => n.position + part.position).ToHashSet();
             var phrases = part.renderPhrases.Where(phrase => phrase.notes.Any(n => positions.Contains(phrase.position + n.position))).ToArray();
+            var allPhrases = part.renderPhrases;
             float minPitD = -1200;
             UExpressionDescriptor? pitdDescriptor = null;
             if (project.expressions.TryGetValue(Format.Ustx.PITD, out var descriptor)) {
@@ -535,6 +536,10 @@ namespace OpenUtau.Core.Editing {
                 .PrefersPitchOverride(project, project.tracks[part.trackNo]);
             for (int ph_i = phrases.Count() - 1; ph_i >= 0; ph_i--) {
                 var phrase = phrases[ph_i];
+                int allIdx = IndexOfPhrase(allPhrases, phrase);
+                var prevPhrase = allIdx > 0 ? allPhrases[allIdx - 1] : null;
+                var nextPhrase = allIdx >= 0 && allIdx + 1 < allPhrases.Count
+                    ? allPhrases[allIdx + 1] : null;
                 RenderPitchResult result;
                 if (pitchSource != null) {
                     if (phrase.phones == null || phrase.phones.Length == 0) {
@@ -582,8 +587,11 @@ namespace OpenUtau.Core.Editing {
                     setProgressCallback(finished, phrases.Length);
                     continue;
                 }
-                // Take the first negative tick before start and the first tick after end for each segment;
-                // Reverse traversal, so that when the score slices are too close, priority is given to covering the consonant pitch of the next segment, reducing the impact on vowels.
+                // Reverse traversal: later phrases write first; phoneme frames always
+                // overwrite as usual. Overlapping DiffSinger SP is split at the midpoint
+                // (each phrase writes up to mid); SP on a neighbour's body is withheld.
+                // Classic pitch-from-source marks SP/gaps unvoiced instead (voiced != null).
+                bool writeSpPads = result.voiced == null;
                 foreach (var (start, end) in DiffSingerRetake.GetRetakeFrameRanges(
                     result.retakeMask, result.tones.Length)) {
                     int? lastX = null;
@@ -602,16 +610,32 @@ namespace OpenUtau.Core.Editing {
                             continue;
                         }
                         int x = phrase.position - part.position + (int)result.ticks[i];
-                        if (result.ticks[i] < 0) {
-                            if (i + 1 < result.ticks.Length && result.ticks[i + 1] > 0) { } else
-                                continue;
+                        bool inHeadSp = result.ticks[i] < 0;
+                        bool inTailSp = result.ticks[i] > phrase.duration;
+                        if (!writeSpPads) {
+                            // Non-DS: keep the old bridge-only head sample and stop at phrase end.
+                            if (inHeadSp) {
+                                if (!(i + 1 < result.ticks.Length && result.ticks[i + 1] > 0)) {
+                                    continue;
+                                }
+                            }
+                            if (x >= phrase.position - part.position + phrase.duration) {
+                                i = end - 1;
+                            }
+                        } else if ((inHeadSp || inTailSp) &&
+                                   SpTickConflictsWithNeighbor(
+                                       x, inHeadSp, phrase, prevPhrase, nextPhrase, part.position)) {
+                            // SP only: leave a gap. Phoneme ticks never enter this branch.
+                            lastX = null;
+                            lastY = null;
+                            continue;
                         }
-                        if (x >= phrase.position + phrase.duration) {
-                            i = end - 1;
-                        }
-                        int pitchIndex = Math.Clamp((x - (phrase.position - part.position - phrase.leading)) / 5, 0, phrase.pitches.Length - 1);
+                        int pitchIndex = Math.Clamp(
+                            (x - (phrase.position - part.position - phrase.pitchLeading)) / 5,
+                            0, phrase.pitchesBeforeDeviation.Length - 1);
                         float basePitch = phrase.pitchesBeforeDeviation[pitchIndex];
-                        int y = (int)(result.tones[i] * 100 - basePitch);
+                        float tone = result.tones[i];
+                        int y = (int)(tone * 100 - basePitch);
                         lastX ??= x;
                         lastY ??= y;
                         if (y > minPitD) {
@@ -688,6 +712,412 @@ namespace OpenUtau.Core.Editing {
                     ranges[i] = (from, to);
                 }
             }
+        }
+
+        static int IndexOfPhrase(IReadOnlyList<RenderPhrase> phrases, RenderPhrase phrase) {
+            for (int i = 0; i < phrases.Count; i++) {
+                if (ReferenceEquals(phrases[i], phrase)) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// Part-relative [start, end) of DiffSinger head SP before the first phone.
+        /// </summary>
+        internal static bool TryDiffSingerHeadSpRange(
+            RenderPhrase phrase, int partPosition, out int start, out int end) {
+            start = end = 0;
+            if (phrase.singer is not DiffSingerSinger) {
+                return false;
+            }
+            float headMs = DiffSingerUtils.GetHeadMs(phrase);
+            start = phrase.timeAxis.MsPosToTickPos(phrase.positionMs - headMs) - partPosition;
+            end = phrase.position - partPosition;
+            return start < end;
+        }
+
+        /// <summary>
+        /// Part-relative [start, end) of DiffSinger tail SP after the last phone.
+        /// </summary>
+        internal static bool TryDiffSingerTailSpRange(
+            RenderPhrase phrase, int partPosition, out int start, out int end) {
+            start = end = 0;
+            if (phrase.singer is not DiffSingerSinger) {
+                return false;
+            }
+            float tailMs = DiffSingerUtils.GetTailMs(phrase);
+            start = phrase.end - partPosition;
+            end = phrase.timeAxis.MsPosToTickPos(phrase.endMs + tailMs) - partPosition;
+            return start < end;
+        }
+
+        internal static bool IsSmartSeamPair(RenderPhrase left, RenderPhrase right) =>
+            left != null && right != null && left.smartTrailingSeam && right.smartLeadingSeam;
+
+        /// <summary>
+        /// End-of-gap fade window [fadeStart, fadeEnd) in part-relative ticks for a
+        /// Smart-merge SP/AP seam (matches audio ownership).
+        /// </summary>
+        internal static bool TrySmartSeamFadeTicks(
+                RenderPhrase left, RenderPhrase right, int partPosition,
+                out int fadeStart, out int fadeEnd) {
+            fadeStart = fadeEnd = 0;
+            if (!TrySmartSeamDivisions(left, right, partPosition, out _, out fadeStart, out fadeEnd)) {
+                return false;
+            }
+            return fadeEnd > fadeStart;
+        }
+
+        /// <summary>
+        /// Three Smart-merge pitch divisions in part-relative ticks:
+        /// d1 = end of first sub-phrase, d2 = audio fade start, d3 = fade end / start of second.
+        /// </summary>
+        internal static bool TrySmartSeamDivisions(
+                RenderPhrase? left, RenderPhrase? right, int partPosition,
+                out int d1, out int d2, out int d3) {
+            d1 = d2 = d3 = 0;
+            if (left == null || right == null || !IsSmartSeamPair(left, right)) {
+                return false;
+            }
+            if (!SmartMergeAudioTrim.TryGetSeamMs(left, trailing: true, out var seamStartMs, out var seamEndMs)
+                && !SmartMergeAudioTrim.TryGetSeamMs(right, trailing: false, out seamStartMs, out seamEndMs)) {
+                return false;
+            }
+            double fadeMs = SmartMergeAudioTrim.FadeMsForSeam(seamEndMs - seamStartMs);
+            d1 = left.timeAxis.MsPosToTickPos(seamStartMs) - partPosition;
+            d3 = left.timeAxis.MsPosToTickPos(seamEndMs) - partPosition;
+            d2 = left.timeAxis.MsPosToTickPos(seamEndMs - fadeMs) - partPosition;
+            if (d2 <= d1) {
+                d2 = d1 + 1;
+            }
+            if (d3 <= d2) {
+                d3 = d2 + 1;
+            }
+            return d3 > d1;
+        }
+
+        /// <summary>
+        /// Generated-pitch (PITD) weights on a Smart-merge seam:
+        /// d1→d2 A: 1→0 (B: 0); at d2 both 0; d2→d3 B: 0→1 (A: 0).
+        /// </summary>
+        internal static bool TrySmartSeamGeneratedWeights(
+                int xPartRel, RenderPhrase? left, RenderPhrase? right, int partPosition,
+                out float wA, out float wB) {
+            wA = wB = 0;
+            if (!TrySmartSeamDivisions(left, right, partPosition, out int d1, out int d2, out int d3)) {
+                return false;
+            }
+            if (xPartRel <= d1) {
+                wA = 1f;
+                return true;
+            }
+            if (xPartRel >= d3) {
+                wB = 1f;
+                return true;
+            }
+            if (xPartRel <= d2) {
+                float t = (xPartRel - d1) / (float)(d2 - d1);
+                wA = 1f - Math.Clamp(t, 0f, 1f);
+                return true;
+            }
+            float u = (xPartRel - d2) / (float)(d3 - d2);
+            wB = Math.Clamp(u, 0f, 1f);
+            return true;
+        }
+
+        /// <summary>
+        /// Max head/tail pitch-curve lead-in before/after the note (ms), including
+        /// any phonemes that already sit before/after the note boundary.
+        /// </summary>
+        public const double PitchSpDisplayMs = 50;
+        /// <summary>
+        /// At SP seams between close phrases, shorten the later phrase's head stub
+        /// so it doesn't meet the earlier tail as aggressively.
+        /// </summary>
+        public const double SeamHeadShortenMs = 10;
+
+        /// <summary>
+        /// Extra SP head to draw: <see cref="PitchSpDisplayMs"/> minus phonemes
+        /// already covering time before the first note (e.g. leading consonants).
+        /// When <paramref name="atSeamWithPrev"/>, subtract <see cref="SeamHeadShortenMs"/>.
+        /// </summary>
+        public static double HeadSpDisplayMs(RenderPhrase phrase, bool atSeamWithPrev = false) {
+            double budget = PitchSpDisplayMs;
+            if (phrase.notes != null && phrase.notes.Length > 0) {
+                double covered = PhonesCoveredMsBefore(phrase, phrase.notes[0].positionMs);
+                budget = Math.Max(0, PitchSpDisplayMs - covered);
+            }
+            if (atSeamWithPrev) {
+                budget = Math.Max(0, budget - SeamHeadShortenMs);
+            }
+            return budget;
+        }
+
+        /// <summary>
+        /// Extra SP tail to draw: <see cref="PitchSpDisplayMs"/> minus phonemes
+        /// already covering time after the last note.
+        /// </summary>
+        public static double TailSpDisplayMs(RenderPhrase phrase) {
+            if (phrase.notes == null || phrase.notes.Length == 0) {
+                return PitchSpDisplayMs;
+            }
+            double covered = PhonesCoveredMsAfter(phrase, phrase.notes[^1].endMs);
+            return Math.Max(0, PitchSpDisplayMs - covered);
+        }
+
+        /// <summary>Phoneme duration (ms) that falls strictly before <paramref name="noteStartMs"/>.</summary>
+        public static double PhonesCoveredMsBefore(RenderPhrase phrase, double noteStartMs) {
+            if (phrase.phones == null || phrase.phones.Length == 0) {
+                return 0;
+            }
+            double covered = 0;
+            foreach (var ph in phrase.phones) {
+                if (ph.positionMs >= noteStartMs) {
+                    break;
+                }
+                covered += Math.Min(ph.endMs, noteStartMs) - ph.positionMs;
+            }
+            return Math.Max(0, covered);
+        }
+
+        /// <summary>Phoneme duration (ms) that falls strictly after <paramref name="noteEndMs"/>.</summary>
+        public static double PhonesCoveredMsAfter(RenderPhrase phrase, double noteEndMs) {
+            if (phrase.phones == null || phrase.phones.Length == 0) {
+                return 0;
+            }
+            double covered = 0;
+            foreach (var ph in phrase.phones) {
+                if (ph.endMs <= noteEndMs) {
+                    continue;
+                }
+                covered += ph.endMs - Math.Max(ph.positionMs, noteEndMs);
+            }
+            return Math.Max(0, covered);
+        }
+
+        /// <summary>
+        /// Midpoint of overlapping SP between <paramref name="left"/>'s tail and
+        /// <paramref name="right"/>'s head (smart-merge seam, or DiffSinger head/tail pads).
+        /// </summary>
+        public static bool TrySpOverlapMid(
+                RenderPhrase left, RenderPhrase right, int partPosition, out int mid) {
+            mid = 0;
+            if (IsSmartSeamPair(left, right)
+                && (SmartMergeAudioTrim.TryGetSeamMs(left, trailing: true, out var seamStartMs, out var seamEndMs)
+                    || SmartMergeAudioTrim.TryGetSeamMs(right, trailing: false, out seamStartMs, out seamEndMs))) {
+                int o0 = left.timeAxis.MsPosToTickPos(seamStartMs) - partPosition;
+                int o1 = left.timeAxis.MsPosToTickPos(seamEndMs) - partPosition;
+                if (o1 > o0) {
+                    mid = o0 + (o1 - o0) / 2;
+                    return true;
+                }
+            }
+            if (TryDiffSingerTailSpRange(left, partPosition, out int ts, out int te)
+                && TryDiffSingerHeadSpRange(right, partPosition, out int hs, out int he)
+                && TryIntersectMid(ts, te, hs, he, out mid)) {
+                return true;
+            }
+            // Fallback: pitchLeading/Trailing windows (any singer / short pads).
+            int a0 = left.end - partPosition;
+            int a1 = a0 + left.pitchTrailing;
+            int b1 = right.position - partPosition;
+            int b0 = b1 - right.pitchLeading;
+            return TryIntersectMid(a0, a1, b0, b1, out mid);
+        }
+
+        /// <summary>Midpoint of [max(a0,b0), min(a1,b1)) when the ranges overlap.</summary>
+        internal static bool TryIntersectMid(int a0, int a1, int b0, int b1, out int mid) {
+            mid = 0;
+            int o0 = Math.Max(a0, b0);
+            int o1 = Math.Min(a1, b1);
+            if (o1 <= o0) {
+                return false;
+            }
+            mid = o0 + (o1 - o0) / 2;
+            return true;
+        }
+
+        /// <summary>
+        /// True when a head/tail SP sample should not be written.
+        /// Overlapping SP (normal or smart-merge): each phrase owns up to the
+        /// midpoint — A writes through mid, B from mid onward. Otherwise only
+        /// withhold SP that lands on a neighbour's body.
+        /// </summary>
+        internal static bool SpTickConflictsWithNeighbor(
+            int xPartRel, bool inHeadSp,
+            RenderPhrase? phrase,
+            RenderPhrase? prevPhrase, RenderPhrase? nextPhrase, int partPosition) {
+            if (inHeadSp) {
+                if (prevPhrase == null) {
+                    return false;
+                }
+                // Overlapping SP: B skips everything before the midpoint.
+                if (phrase != null
+                    && TrySpOverlapMid(prevPhrase, phrase, partPosition, out int mid)
+                    && xPartRel < mid) {
+                    return true;
+                }
+                int prevBodyStart = prevPhrase.position - partPosition - prevPhrase.leading;
+                int prevBodyEnd2 = prevPhrase.end - partPosition;
+                return xPartRel >= prevBodyStart && xPartRel < prevBodyEnd2;
+            }
+            if (nextPhrase == null) {
+                return false;
+            }
+            // Overlapping SP: A skips everything after the midpoint.
+            if (phrase != null
+                && TrySpOverlapMid(phrase, nextPhrase, partPosition, out int midTail)
+                && xPartRel > midTail) {
+                return true;
+            }
+            int nextBodyStart = nextPhrase.position - partPosition - nextPhrase.leading;
+            int nextBodyEnd = nextPhrase.end - partPosition;
+            return xPartRel >= nextBodyStart && xPartRel < nextBodyEnd;
+        }
+
+        /// <summary>
+        /// Part-relative tick delta for <paramref name="ms"/> at <paramref name="partRelTick"/>.
+        /// Returns 0 when <paramref name="ms"/> ≤ 0 (no stub).
+        /// </summary>
+        public static int TicksForMs(RenderPhrase phrase, int partRelTick, int partPosition, double ms) {
+            if (ms <= 0) {
+                return 0;
+            }
+            int abs = partRelTick + partPosition;
+            double atMs = phrase.timeAxis.TickPosToMsPos(abs);
+            return Math.Max(1, phrase.timeAxis.MsPosToTickPos(atMs + ms) - abs);
+        }
+
+        /// <summary>
+        /// Split a gap so A's tail stub and B's head stub never overlap.
+        /// Stub lengths respect per-phrase consonant budgets; each side is also
+        /// capped to half the gap.
+        /// </summary>
+        public static void SeamDisplaySplit(
+                RenderPhrase left, RenderPhrase right,
+                int gapStart, int gapEnd, int partPosition,
+                out int aTailEnd, out int bHeadStart) {
+            int gapLen = gapEnd - gapStart;
+            if (gapLen <= 0) {
+                aTailEnd = gapStart;
+                bHeadStart = gapEnd;
+                return;
+            }
+            int maxEach = Math.Max(0, gapLen / 2);
+            int aStub = Math.Min(
+                TicksForMs(left, gapStart, partPosition, TailSpDisplayMs(left)), maxEach);
+            int bStub = Math.Min(
+                TicksForMs(right, gapEnd, partPosition, HeadSpDisplayMs(right, atSeamWithPrev: true)),
+                maxEach);
+            aTailEnd = gapStart + aStub;
+            bHeadStart = gapEnd - bStub;
+            if (aTailEnd > bHeadStart) {
+                int mid = gapStart + gapLen / 2;
+                aTailEnd = mid;
+                bHeadStart = mid;
+            }
+        }
+
+        /// <summary>
+        /// Piano-roll display: skip SP samples that should not be drawn.
+        /// Head/tail only extend so that phonemes-before/after-note + stub ≤
+        /// <see cref="PitchSpDisplayMs"/>; close neighbours never cross.
+        /// </summary>
+        public static bool SkipSpPitchSampleForDisplay(
+            int xPartRel, int phraseStartPartRel, int phraseEndPartRel,
+            RenderPhrase phrase,
+            RenderPhrase? prevPhrase, RenderPhrase? nextPhrase, int partPosition) {
+            bool inHeadSp = xPartRel < phraseStartPartRel;
+            bool inTailSp = xPartRel >= phraseEndPartRel;
+            if (!inHeadSp && !inTailSp) {
+                return false;
+            }
+            if (inHeadSp) {
+                int headStub = TicksForMs(
+                    phrase, phraseStartPartRel, partPosition,
+                    HeadSpDisplayMs(phrase, atSeamWithPrev: prevPhrase != null));
+                if (headStub <= 0 || xPartRel < phraseStartPartRel - headStub) {
+                    return true;
+                }
+                if (prevPhrase == null) {
+                    return false;
+                }
+                int prevBodyStart = prevPhrase.position - partPosition - prevPhrase.leading;
+                int prevEnd = prevPhrase.end - partPosition;
+                if (xPartRel >= prevBodyStart && xPartRel < prevEnd) {
+                    return true;
+                }
+                if (prevEnd <= phraseStartPartRel) {
+                    SeamDisplaySplit(prevPhrase, phrase, prevEnd, phraseStartPartRel, partPosition,
+                        out _, out int bHeadStart);
+                    return xPartRel < bHeadStart;
+                }
+                return false;
+            }
+            int tailStub = TicksForMs(phrase, phraseEndPartRel, partPosition, TailSpDisplayMs(phrase));
+            if (tailStub <= 0 || xPartRel > phraseEndPartRel + tailStub) {
+                return true;
+            }
+            if (nextPhrase == null) {
+                return false;
+            }
+            int nextStart = nextPhrase.position - partPosition;
+            int nextEnd = nextPhrase.end - partPosition;
+            if (xPartRel >= nextStart && xPartRel < nextEnd) {
+                return true;
+            }
+            if (nextStart >= phraseEndPartRel) {
+                SeamDisplaySplit(phrase, nextPhrase, phraseEndPartRel, nextStart, partPosition,
+                    out int aTailEnd, out _);
+                return xPartRel >= aTailEnd;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Inclusive part-relative tick window of pitch samples worth iterating for display.
+        /// Clamps head/tail pads to non-overlapping consonant-aware stubs.
+        /// </summary>
+        public static (int Start, int End) PitchDisplayTickWindow(
+            RenderPhrase phrase, int phraseStartPartRel, int phraseEndPartRel,
+            int pitchStart, int pitchEnd, int partPosition,
+            RenderPhrase? prevPhrase = null, RenderPhrase? nextPhrase = null) {
+            int headStub = TicksForMs(
+                phrase, phraseStartPartRel, partPosition,
+                HeadSpDisplayMs(phrase, atSeamWithPrev: prevPhrase != null));
+            int tailStub = TicksForMs(phrase, phraseEndPartRel, partPosition, TailSpDisplayMs(phrase));
+            int start = headStub > 0
+                ? Math.Max(pitchStart, phraseStartPartRel - headStub)
+                : Math.Max(pitchStart, phraseStartPartRel);
+            int end = tailStub > 0
+                ? Math.Min(pitchEnd, phraseEndPartRel + tailStub)
+                : Math.Min(pitchEnd, phraseEndPartRel);
+            if (prevPhrase != null) {
+                int prevEnd = prevPhrase.end - partPosition;
+                if (prevEnd <= phraseStartPartRel) {
+                    SeamDisplaySplit(prevPhrase, phrase, prevEnd, phraseStartPartRel, partPosition,
+                        out _, out int bHeadStart);
+                    start = Math.Max(start, bHeadStart);
+                } else {
+                    start = Math.Max(start, phraseStartPartRel);
+                }
+            }
+            if (nextPhrase != null) {
+                int nextStart = nextPhrase.position - partPosition;
+                if (nextStart >= phraseEndPartRel) {
+                    SeamDisplaySplit(phrase, nextPhrase, phraseEndPartRel, nextStart, partPosition,
+                        out int aTailEnd, out _);
+                    end = Math.Min(end, aTailEnd);
+                } else {
+                    end = Math.Min(end, phraseEndPartRel);
+                }
+            }
+            if (end < start) {
+                return (phraseStartPartRel, phraseEndPartRel);
+            }
+            return (start, end);
         }
 
         /// <summary>
@@ -874,7 +1304,7 @@ namespace OpenUtau.Core.Editing {
             //Here starttick and endtick are project absolute tick, and pitch points are ms relative to the starttick
             var pitchPointsPerNote = new Dictionary<int, Tuple<int, int, List<PitchPoint>>>();
             foreach (var phrase in phrases) {
-                var pitchStart = -phrase.leading;
+                var pitchStart = -phrase.pitchLeading;
                 //var ticks = Enumerable.Range(0, phrase.duration).Select(i => i * 5).ToArray();
                 var pitches = phrase.pitches;
                 var points = Enumerable.Zip(

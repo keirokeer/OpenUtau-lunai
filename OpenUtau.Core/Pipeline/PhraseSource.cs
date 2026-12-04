@@ -478,19 +478,40 @@ namespace OpenUtau.Core.Pipeline {
 
 
         public readonly PhonemeSource[] Phonemes;
-        /// <summary>Half-open [start, end) index ranges into <see cref="Phonemes"/>.</summary>
+        /// <summary>Half-open [start, end) index ranges into <see cref="Phonemes"/> (render units / sub-phrases).</summary>
         public readonly (int Start, int End)[] PhraseGroups;
+        /// <summary>
+        /// Logical merge spans before Smart-merge packing. Same as <see cref="PhraseGroups"/>
+        /// when Smart merge is off.
+        /// </summary>
+        public (int Start, int End)[] LogicalMergeGroups { get; private set; }
+        /// <summary>Outer logical-group index per <see cref="PhraseGroups"/> entry (-1 if none).</summary>
+        public int[] PhraseOuterGroupIndex { get; private set; }
+        /// <summary>True when this snapshot used DiffSinger Smart merge packing.</summary>
+        public readonly bool SmartMerge;
+        /// <summary>
+        /// Part-relative gap-start tick → "SP"/"AP" for merged DiffSinger rests.
+        /// Missing keys mean silence ("SP").
+        /// </summary>
+        public readonly IReadOnlyDictionary<int, string> MergeGapPhonemes;
         // Shared by graph contexts for this immutable snapshot; unused graphs pay no indexing cost.
         internal readonly Lazy<int[][]> PhraseNoteIndex;
 
         internal PhraseSource(
                 PartId partId, DocRevision revision, long generation,
                 UProject project, UTrack track, UVoicePart part,
-                List<UPhoneme> phonemes, (int Start, int End)[] groups) {
+                List<UPhoneme> phonemes, (int Start, int End)[] groups,
+                (int Start, int End)[]? logicalGroups = null,
+                int[]? outerGroupIndex = null,
+                bool smartMerge = false) {
             PartId = partId;
             Revision = revision;
             Generation = generation;
             PartPosition = part.position;
+            MergeGapPhonemes = CopyMergeGapPhonemes(part);
+            SmartMerge = smartMerge;
+            LogicalMergeGroups = logicalGroups ?? groups;
+            PhraseOuterGroupIndex = outerGroupIndex ?? CreateDefaultOuterIndexes(groups.Length);
             Axis = project.timeAxis.Clone();
             DefaultBpm = project.tempos.Count > 0 ? project.tempos[0].bpm : 120;
             Singer = track.Singer;
@@ -563,6 +584,8 @@ namespace OpenUtau.Core.Pipeline {
                 }
                 Phonemes = sinePhonemes.ToArray();
                 PhraseGroups = phraseGroups.ToArray();
+                LogicalMergeGroups = PhraseGroups;
+                PhraseOuterGroupIndex = CreateDefaultOuterIndexes(PhraseGroups.Length);
             } else {
                 Phonemes = new PhonemeSource[phonemes.Count];
                 for (int i = 0; i < phonemes.Count; i++) {
@@ -604,8 +627,11 @@ namespace OpenUtau.Core.Pipeline {
             if (sine ? part.notes.Count == 0 : phonemes.Count == 0) {
                 return null;
             }
-            float maxMergeMs = Preferences.Default.MergePhrasesSec * 1000;
-            var groups = new List<(int, int)>();
+            float maxMergeSec = OpenUtau.Core.DiffSinger.DiffSingerMergePolicy.MaxMergeSec;
+            float maxMergeMs = maxMergeSec * 1000;
+            bool smartMerge = OpenUtau.Core.DiffSinger.DiffSingerMergePolicy.SmartMerge
+                && renderer is OpenUtau.Core.DiffSinger.DiffSingerRenderer;
+            var logicalGroups = new List<(int, int)>();
             if (!sine) {
                 int start = 0;
                 for (int i = 1; i < phonemes.Count; ++i) {
@@ -619,17 +645,65 @@ namespace OpenUtau.Core.Pipeline {
                     bool merge = renderer.ShouldMergePhrases(project, track, phonemes[i - 1], phonemes[i])
                         && (maxMergeMs <= 0 || phonemes[i].EndMs - phonemes[start].PositionMs <= maxMergeMs);
                     if (!merge) {
-                        groups.Add((start, i));
+                        logicalGroups.Add((start, i));
                         start = i;
                     }
                 }
-                groups.Add((start, phonemes.Count));
+                logicalGroups.Add((start, phonemes.Count));
+            }
+            (int Start, int End)[] groups;
+            int[] outerIndexes;
+            if (smartMerge && logicalGroups.Count > 0) {
+                var packed = OpenUtau.Core.DiffSinger.SmartMergePacker.PackGroups(phonemes, logicalGroups);
+                groups = packed.Select(p => (p.Start, p.End)).ToArray();
+                outerIndexes = packed.Select(p => p.OuterGroupIndex).ToArray();
+            } else {
+                groups = logicalGroups.Select(g => (g.Item1, g.Item2)).ToArray();
+                outerIndexes = CreateDefaultOuterIndexes(groups.Length);
             }
             return new PhraseSource(
                 part.Id,
                 DocManager.Inst.Revision,
                 generation, project, track, part, phonemes,
-                groups.Select(g => (g.Item1, g.Item2)).ToArray());
+                groups,
+                logicalGroups.Select(g => (g.Item1, g.Item2)).ToArray(),
+                outerIndexes,
+                smartMerge);
+        }
+
+        static int[] CreateDefaultOuterIndexes(int count) {
+            var indexes = new int[count];
+            for (int i = 0; i < count; i++) {
+                indexes[i] = i;
+            }
+            return indexes;
+        }
+
+        /// <summary>Bridge phoneme for a merged rest starting at <paramref name="gapStartTick"/>.</summary>
+        public string GetMergeGapPhoneme(int gapStartTick) {
+            if (MergeGapPhonemes != null
+                && MergeGapPhonemes.TryGetValue(gapStartTick, out var phoneme)
+                && string.Equals(phoneme, UMergeGapPhoneme.Breath, StringComparison.OrdinalIgnoreCase)) {
+                return UMergeGapPhoneme.Breath;
+            }
+            return UMergeGapPhoneme.Silence;
+        }
+
+        static IReadOnlyDictionary<int, string> CopyMergeGapPhonemes(UVoicePart part) {
+            var map = new Dictionary<int, string>();
+            if (part.mergeGapPhonemes == null) {
+                return map;
+            }
+            foreach (var entry in part.mergeGapPhonemes) {
+                if (entry == null) {
+                    continue;
+                }
+                string ph = string.Equals(entry.phoneme, UMergeGapPhoneme.Breath, StringComparison.OrdinalIgnoreCase)
+                    ? UMergeGapPhoneme.Breath
+                    : UMergeGapPhoneme.Silence;
+                map[entry.position] = ph;
+            }
+            return map;
         }
 
         // The musical notes of a phrase, including extension notes but not pitch-context neighbors.
@@ -655,9 +729,68 @@ namespace OpenUtau.Core.Pipeline {
             var phonemes = DrivenPhonemes();
             var phrases = new RenderPhrase[PhraseGroups.Length];
             for (int i = 0; i < PhraseGroups.Length; ++i) {
-                phrases[i] = new RenderPhrase(this, phonemes, PhraseGroups[i].Start, PhraseGroups[i].End);
+                var ctx = ResolveSmartMergeContext(i, phonemes);
+                phrases[i] = new RenderPhrase(
+                    this, phonemes, PhraseGroups[i].Start, PhraseGroups[i].End,
+                    ctx.Leading, ctx.Trailing, ctx.LeadingSeam, ctx.TrailingSeam,
+                    ctx.LeadingSeamPhoneme, ctx.TrailingSeamPhoneme);
             }
             return phrases;
+        }
+
+        /// <summary>
+        /// Neighbor context phones for Smart merge sub-phrases that share an outer group.
+        /// </summary>
+        (Render.SmartMergeContextPhone? Leading, Render.SmartMergeContextPhone? Trailing,
+         bool LeadingSeam, bool TrailingSeam, string LeadingSeamPhoneme, string TrailingSeamPhoneme)
+            ResolveSmartMergeContext(int phraseIndex, PhonemeSource[] phonemes) {
+            if (!SmartMerge || phraseIndex < 0 || phraseIndex >= PhraseGroups.Length) {
+                return (null, null, false, false, "SP", "SP");
+            }
+            int outer = PhraseOuterGroupIndex[phraseIndex];
+            Render.SmartMergeContextPhone? leading = null;
+            Render.SmartMergeContextPhone? trailing = null;
+            bool leadSeam = false;
+            bool trailSeam = false;
+            string leadSeamPh = "SP";
+            string trailSeamPh = "SP";
+            double capMs = DiffSinger.DiffSingerMergePolicy.SmartContextPhoneCapSec * 1000.0;
+
+            if (phraseIndex > 0 && PhraseOuterGroupIndex[phraseIndex - 1] == outer) {
+                leadSeam = true;
+                int prevEnd = PhraseGroups[phraseIndex - 1].End;
+                if (prevEnd > PhraseGroups[phraseIndex - 1].Start) {
+                    var src = phonemes[prevEnd - 1];
+                    double dur = Math.Min(src.DurationMs, capMs);
+                    var prevNote = src.NoteIndex >= 0 && src.NoteIndex < Notes.Length
+                        ? Notes[src.NoteIndex] : null;
+                    leading = new Render.SmartMergeContextPhone(
+                        src.Phoneme, dur, src.Tone, src.EndMs - dur,
+                        neighborNotePosition: prevNote?.End ?? src.End,
+                        neighborNoteTone: prevNote?.AdjustedTone ?? src.Tone);
+                    // Gap starts at previous phone end (part-relative tick).
+                    leadSeamPh = GetMergeGapPhoneme(src.End);
+                }
+            }
+            if (phraseIndex + 1 < PhraseGroups.Length && PhraseOuterGroupIndex[phraseIndex + 1] == outer) {
+                trailSeam = true;
+                var (start, end) = PhraseGroups[phraseIndex];
+                if (end > start) {
+                    trailSeamPh = GetMergeGapPhoneme(phonemes[end - 1].End);
+                }
+                int nextStart = PhraseGroups[phraseIndex + 1].Start;
+                if (nextStart < phonemes.Length) {
+                    var src = phonemes[nextStart];
+                    double dur = Math.Min(src.DurationMs, capMs);
+                    var nextNote = src.NoteIndex >= 0 && src.NoteIndex < Notes.Length
+                        ? Notes[src.NoteIndex] : null;
+                    trailing = new Render.SmartMergeContextPhone(
+                        src.Phoneme, dur, src.Tone, src.PositionMs,
+                        neighborNotePosition: nextNote?.Position ?? src.Position,
+                        neighborNoteTone: nextNote?.AdjustedTone ?? src.Tone);
+                }
+            }
+            return (leading, trailing, leadSeam, trailSeam, leadSeamPh, trailSeamPh);
         }
 
         /// <summary>

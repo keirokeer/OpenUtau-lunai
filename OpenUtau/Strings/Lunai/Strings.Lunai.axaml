@@ -273,6 +273,16 @@ You can still open it. Unknown fields from the newer format may be ignored, and 
   <system:String x:Key="prefs.diffsinger.renderphraseboundaries">Show render phrase boundaries</system:String>
   <system:String x:Key="prefs.diffsinger.mergeoverlappingphrases">Merge overlapping DiffSinger phrases</system:String>
   <system:String x:Key="prefs.diffsinger.mergeoverlappingphrases.hint">When nearby phrases would overlap because of DiffSinger head/tail padding, render them as one phrase (upstream behavior). Off by default in Lunai.</system:String>
+  <system:String x:Key="prefs.diffsinger.smartmerge">Smart merge</system:String>
+  <system:String x:Key="prefs.diffsinger.smartmerge.hint">Self-contained phrase merge: 0.5 s extra gap, no length cap, split into ≤3 s sub-phrases at SP/AP with neighbor-phoneme context and a mid-seam crossfade. Locks the manual merge controls below.</system:String>
+  <system:String x:Key="prefs.diffsinger.smartmerge.boundaries">Show Smart merge boundaries</system:String>
+  <system:String x:Key="prefs.diffsinger.smartmerge.boundaries.hint">On the piano roll: outer merge rail, numbered sub-phrase spans, and orange end-of-gap fade bands on SP/AP seams.</system:String>
+  <system:String x:Key="prefs.diffsinger.mergegapextra">Extra gap for merge (seconds)</system:String>
+  <system:String x:Key="prefs.diffsinger.mergegapextra.hint">Additional silence beyond DiffSinger head/tail SP contact that still merges phrases. SP only = touch/overlap; 0.5–1.5 s lets farther phrases join.</system:String>
+  <system:String x:Key="prefs.diffsinger.mergegapextra.sponly">SP only</system:String>
+  <system:String x:Key="prefs.rendering.mergephrases.nolimit">No limit</system:String>
+  <system:String x:Key="phoneme.mergegap.sp">SP (silence)</system:String>
+  <system:String x:Key="phoneme.mergegap.ap">AP (breath)</system:String>
   <system:String x:Key="prefs.diffsinger.section.cache">Cache</system:String>
   <system:String x:Key="prefs.diffsinger.section.debug">Debug</system:String>
   <system:String x:Key="prefs.diffsinger.section.general">General</system:String>

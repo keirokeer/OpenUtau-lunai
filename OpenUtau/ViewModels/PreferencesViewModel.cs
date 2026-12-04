@@ -227,9 +227,20 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool DiffSingerPhonemePanelMode { get; set; }
         [Reactive] public partial bool DiffSingerPhonemePanelAuto { get; set; }
         [Reactive] public partial bool DiffSingerShowRenderPhraseBoundaries { get; set; }
+        [Reactive] public partial bool DiffSingerSmartMerge { get; set; }
+        [Reactive] public partial bool DiffSingerSmartMergeBoundaries { get; set; }
         [Reactive] public partial bool DiffSingerMergeOverlappingPhrases { get; set; }
-        public List<string> MergePhrasesSecs { get; } = new List<string> { "Auto", "2.5", "5", "7.5", "10" };
+        /// <summary>Manual merge controls are locked while Smart merge is on.</summary>
+        public bool DiffSingerManualMergeControlsEnabled =>
+            !DiffSingerSmartMerge && DiffSingerMergeOverlappingPhrases;
+        public bool DiffSingerManualMergeToggleEnabled => !DiffSingerSmartMerge;
+        public static readonly float[] MergePhrasesSecValues = { 0f, 2.5f, 5f, 7.5f, 10f };
+        public List<string> MergePhrasesSecs { get; private set; } = new();
         [Reactive] public partial int MergePhrasesSecIndex { get; set; }
+        /// <summary>Extra rest beyond SP overlap that still merges phrases (seconds).</summary>
+        public static readonly float[] DiffSingerMergeGapExtraSecValues = { 0f, 0.5f, 1f, 1.5f };
+        public List<string> DiffSingerMergeGapExtraLabels { get; private set; } = new();
+        [Reactive] public partial int DiffSingerMergeGapExtraIndex { get; set; }
         [Reactive] public partial bool DiffSingerShowPhonemeVarianceRemapPreview { get; set; }
         public List<OpenUtau.Core.DiffSinger.PitchSourceSingerOption> DiffSingerPitchSourceOptions { get; private set; } = new();
         [Reactive] public partial OpenUtau.Core.DiffSinger.PitchSourceSingerOption? DiffSingerPitchSourceSinger { get; set; }
@@ -636,11 +647,13 @@ namespace OpenUtau.App.ViewModels {
             DiffSingerPhonemePanelMode = Preferences.Default.DiffSingerPhonemePanelMode;
             DiffSingerPhonemePanelAuto = Preferences.Default.DiffSingerPhonemePanelAuto;
             DiffSingerShowRenderPhraseBoundaries = Preferences.Default.DiffSingerShowRenderPhraseBoundaries;
+            DiffSingerSmartMerge = Preferences.Default.DiffSingerSmartMerge;
+            DiffSingerSmartMergeBoundaries = Preferences.Default.DiffSingerSmartMergeBoundaries;
             DiffSingerMergeOverlappingPhrases = Preferences.Default.DiffSingerMergeOverlappingPhrases;
-            MergePhrasesSecIndex = Math.Max(0, MergePhrasesSecs.IndexOf(
-                Preferences.Default.MergePhrasesSec == 0
-                    ? "Auto"
-                    : Preferences.Default.MergePhrasesSec.ToString(CultureInfo.InvariantCulture)));
+            RefreshMergePhrasesSecLabels();
+            MergePhrasesSecIndex = IndexOfMergePhrasesSec(Preferences.Default.MergePhrasesSec);
+            RefreshDiffSingerMergeGapExtraLabels();
+            DiffSingerMergeGapExtraIndex = IndexOfMergeGapExtra(Preferences.Default.DiffSingerMergeGapExtraSec);
             DiffSingerShowPhonemeVarianceRemapPreview = Preferences.Default.DiffSingerShowPhonemeVarianceRemapPreview;
             RefreshDiffSingerPitchSourceOptions();
             SkipRenderingMutedTracks = Preferences.Default.SkipRenderingMutedTracks;
@@ -1363,27 +1376,55 @@ namespace OpenUtau.App.ViewModels {
                     Preferences.Save();
                     MessageBus.Current.SendMessage(new NotesRefreshEvent());
                 });
+            this.WhenAnyValue(vm => vm.DiffSingerSmartMerge)
+                .Skip(1)
+                .Subscribe(smart => {
+                    Preferences.Default.DiffSingerSmartMerge = smart;
+                    Preferences.Save();
+                    this.RaisePropertyChanged(nameof(DiffSingerManualMergeToggleEnabled));
+                    this.RaisePropertyChanged(nameof(DiffSingerManualMergeControlsEnabled));
+                    DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
+                    DocManager.Inst.ExecuteCmd(new PreRenderNotification());
+                    MessageBus.Current.SendMessage(new NotesRefreshEvent());
+                });
+            this.WhenAnyValue(vm => vm.DiffSingerSmartMergeBoundaries)
+                .Skip(1)
+                .Subscribe(show => {
+                    Preferences.Default.DiffSingerSmartMergeBoundaries = show;
+                    Preferences.Save();
+                    MessageBus.Current.SendMessage(new NotesRefreshEvent());
+                });
             this.WhenAnyValue(vm => vm.DiffSingerMergeOverlappingPhrases)
                 .Skip(1)
                 .Subscribe(merge => {
                     Preferences.Default.DiffSingerMergeOverlappingPhrases = merge;
                     Preferences.Save();
+                    this.RaisePropertyChanged(nameof(DiffSingerManualMergeControlsEnabled));
                     DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
                     MessageBus.Current.SendMessage(new NotesRefreshEvent());
                 });
             this.WhenAnyValue(vm => vm.MergePhrasesSecIndex)
                 .Skip(1)
                 .Subscribe(index => {
-                    if (index < 0 || index >= MergePhrasesSecs.Count) {
+                    if (index < 0 || index >= MergePhrasesSecValues.Length) {
                         return;
                     }
-                    string item = MergePhrasesSecs[index];
-                    Preferences.Default.MergePhrasesSec = item == "Auto"
-                        ? 0
-                        : float.Parse(item, CultureInfo.InvariantCulture);
+                    Preferences.Default.MergePhrasesSec = MergePhrasesSecValues[index];
                     Preferences.Save();
                     DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
                     DocManager.Inst.ExecuteCmd(new PreRenderNotification());
+                });
+            this.WhenAnyValue(vm => vm.DiffSingerMergeGapExtraIndex)
+                .Skip(1)
+                .Subscribe(index => {
+                    if (index < 0 || index >= DiffSingerMergeGapExtraSecValues.Length) {
+                        return;
+                    }
+                    Preferences.Default.DiffSingerMergeGapExtraSec = DiffSingerMergeGapExtraSecValues[index];
+                    Preferences.Save();
+                    DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
+                    DocManager.Inst.ExecuteCmd(new PreRenderNotification());
+                    MessageBus.Current.SendMessage(new NotesRefreshEvent());
                 });
             this.WhenAnyValue(vm => vm.DiffSingerShowPhonemeVarianceRemapPreview)
                 .Skip(1)
@@ -1512,6 +1553,55 @@ namespace OpenUtau.App.ViewModels {
             int idx = DiffSingerPitchSourceOptions.FindIndex(o => o.Id == id);
             DiffSingerPitchSourceSinger = DiffSingerPitchSourceOptions[idx >= 0 ? idx : 0];
             this.RaisePropertyChanged(nameof(DiffSingerPitchSourceOptions));
+        }
+
+        void RefreshMergePhrasesSecLabels() {
+            MergePhrasesSecs = new List<string> {
+                ThemeManager.GetString("prefs.rendering.mergephrases.nolimit") ?? "No limit",
+                "2.5",
+                "5",
+                "7.5",
+                "10",
+            };
+            this.RaisePropertyChanged(nameof(MergePhrasesSecs));
+        }
+
+        void RefreshDiffSingerMergeGapExtraLabels() {
+            DiffSingerMergeGapExtraLabels = new List<string> {
+                ThemeManager.GetString("prefs.diffsinger.mergegapextra.sponly") ?? "SP only",
+                "0.5",
+                "1",
+                "1.5",
+            };
+            this.RaisePropertyChanged(nameof(DiffSingerMergeGapExtraLabels));
+        }
+
+        static int IndexOfMergePhrasesSec(float sec) {
+            var values = MergePhrasesSecValues;
+            int best = 0;
+            float bestDiff = Math.Abs(values[0] - sec);
+            for (int i = 1; i < values.Length; i++) {
+                float d = Math.Abs(values[i] - sec);
+                if (d < bestDiff) {
+                    best = i;
+                    bestDiff = d;
+                }
+            }
+            return best;
+        }
+
+        static int IndexOfMergeGapExtra(float sec) {
+            var values = DiffSingerMergeGapExtraSecValues;
+            int best = 0;
+            float bestDiff = Math.Abs(values[0] - sec);
+            for (int i = 1; i < values.Length; i++) {
+                float d = Math.Abs(values[i] - sec);
+                if (d < bestDiff) {
+                    best = i;
+                    bestDiff = d;
+                }
+            }
+            return best;
         }
 
         public void RefreshThemes() {
