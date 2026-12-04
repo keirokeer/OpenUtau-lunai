@@ -249,17 +249,20 @@ namespace OpenUtau.App.Controls {
                 }
 
                 lastNeedsAnotherFrame = needsAnotherFrame;
-                if (needsAnotherFrame) {
-                    bitmapPixelsValid = false;
-                    RequestRedraw();
-                }
                 _ = rebuilt;
             }
             base.Render(context);
             // Only blit when we have a valid peaks buffer for the current zoom level.
+            // Draw BEFORE scheduling the next fade frame — clearing bitmapPixelsValid
+            // first skipped DrawImage for that frame and made the whole track blink
+            // every time a phrase finished (fade-in needsAnotherFrame).
             if (bitmap != null && bitmapPixelsValid) {
                 var rect = Bounds.WithX(0).WithY(0);
                 context.DrawImage(bitmap, rect, rect);
+            }
+            if (lastNeedsAnotherFrame) {
+                bitmapPixelsValid = false;
+                RequestRedraw();
             }
             var vm = DataContext as NotesViewModel;
             if (vm != null && ShowWaveform &&
