@@ -89,6 +89,14 @@ File: {2}
 
 You can still open it. Unknown fields from the newer format may be ignored, and some data can be lost. After opening, save the project to adapt it to this version.</system:String>
   <system:String x:Key="dialogs.project.versiontoonew.openanyway">Open anyway</system:String>
+  <system:String x:Key="dialogs.project.versionmismatch.caption">Project format version differs</system:String>
+  <system:String x:Key="dialogs.project.versionmismatch.message">This project’s ustx format version differs from this OpenUtau Lunai build.
+
+File version: {0}
+This build: {1}
+File: {2}
+
+The project was opened and converted to the current format. Some data from an unknown newer format may be ignored. Save the project to keep the adapted version.</system:String>
   <system:String x:Key="errors.failed.opennewerproject">This project uses a newer ustx format than this OpenUtau build supports</system:String>
   <system:String x:Key="dialogs.reportissue.discord.description">Join our server and describe the bug in #help. Attach a log from Help → Open Logs Location if needed.</system:String>
   <system:String x:Key="dialogs.reportissue.discord.open">Open Discord</system:String>

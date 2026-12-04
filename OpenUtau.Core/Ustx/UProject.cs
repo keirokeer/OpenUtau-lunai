@@ -39,6 +39,11 @@ namespace OpenUtau.Core.Ustx {
         public string cacheDir = "UCache";
         [YamlMember(SerializeAs = typeof(string))]
         public Version ustxVersion;
+        /// <summary>
+        /// Format version read from the file before upgrade to <see cref="Format.Ustx.kUstxVersion"/>.
+        /// Not serialized; used to warn when opening a mismatched project.
+        /// </summary>
+        [YamlIgnore] public Version? openedFromUstxVersion;
         [YamlIgnore] public int resolution => 480;
 
         [Obsolete("Since ustx v0.6")] public double bpm = 120;

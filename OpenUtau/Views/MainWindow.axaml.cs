@@ -2782,26 +2782,23 @@ namespace OpenUtau.App.Views {
                     return;
                 }
             }
-            UProject[] loaded;
-            try {
-                loaded = Formats.ReadProjects(files, svpOptions);
-            } catch (Exception e) when (TryGetProjectVersionTooNew(e, out var tooNew)) {
-                var result = await MessageBox.Show(
-                    this,
-                    string.Format(
-                        ThemeManager.GetString("dialogs.project.versiontoonew.message"),
-                        tooNew!.ProjectVersion,
-                        tooNew.SupportedVersion,
-                        tooNew.FilePath),
-                    ThemeManager.GetString("dialogs.project.versiontoonew.caption"),
-                    MessageBox.MessageBoxButtons.OpenAnywayCancel);
-                if (result != MessageBox.MessageBoxResult.Yes) {
-                    return;
-                }
-                loaded = Formats.ReadProjects(files, svpOptions, forceOpenNewer: true);
-            }
+            // Always open/adapt any ustx_version; warn after if it differed.
+            UProject[] loaded = Formats.ReadProjects(files, svpOptions, forceOpenNewer: true);
             if (loaded.Length == 0) {
                 return;
+            }
+            var mismatch = loaded.FirstOrDefault(p =>
+                p.openedFromUstxVersion is Version from && from != Ustx.kUstxVersion);
+            if (mismatch?.openedFromUstxVersion is Version fromVer) {
+                await MessageBox.Show(
+                    this,
+                    string.Format(
+                        ThemeManager.GetString("dialogs.project.versionmismatch.message"),
+                        fromVer,
+                        Ustx.kUstxVersion,
+                        mismatch.FilePath ?? string.Empty),
+                    ThemeManager.GetString("dialogs.project.versionmismatch.caption"),
+                    MessageBox.MessageBoxButtons.Ok);
             }
             bool? importTempoOverride = svpOptions != null ? svpOptions.ImportTempo : null;
             await ImportProjectsAsync(loaded, importTempoOverride);
@@ -2875,39 +2872,33 @@ namespace OpenUtau.App.Views {
         }
 
         /// <summary>
-        /// Opens a project; if ustx_version is newer than this build, asks to open anyway.
+        /// Opens a project. Any ustx_version is accepted and adapted; a warning
+        /// dialog is shown after load when the file version differed.
         /// </summary>
         async Task OpenProjectWithVersionPromptAsync(
                 string[] files,
                 ProjectImportOptions? importOptions = null) {
             try {
-                viewModel.OpenProject(files, importOptions);
-            } catch (Exception e) when (TryGetProjectVersionTooNew(e, out var tooNew)) {
-                await PromptOpenNewerProjectAsync(tooNew!, importOptions);
+                await viewModel.OpenProject(files, importOptions);
+            } catch (Exception e) {
+                Log.Error(e, "Failed to open project");
+                _ = await MessageBox.ShowError(this, new MessageCustomizableException(
+                    "Failed to open file",
+                    "<translate:errors.failed.openfile>",
+                    e));
             }
         }
 
         async Task PromptOpenNewerProjectAsync(
                 ProjectVersionTooNewException tooNew,
                 ProjectImportOptions? importOptions = null) {
-            string message = string.Format(
-                ThemeManager.GetString("dialogs.project.versiontoonew.message"),
-                tooNew.ProjectVersion,
-                tooNew.SupportedVersion,
-                tooNew.FilePath);
-            var result = await MessageBox.Show(
-                this,
-                message,
-                ThemeManager.GetString("dialogs.project.versiontoonew.caption"),
-                MessageBox.MessageBoxButtons.OpenAnywayCancel);
-            if (result != MessageBox.MessageBoxResult.Yes) {
-                return;
-            }
+            // Legacy path: older builds threw ProjectVersionTooNewException.
+            // Current Load never throws for version — open and let OpenProject warn.
             try {
-                viewModel.OpenProject(new[] { tooNew.FilePath }, importOptions, forceOpenNewer: true);
+                await viewModel.OpenProject(new[] { tooNew.FilePath }, importOptions, forceOpenNewer: true);
                 viewModel.Page = 1;
             } catch (Exception e) {
-                Log.Error(e, "Failed to force-open newer project {Path}", tooNew.FilePath);
+                Log.Error(e, "Failed to open project {Path}", tooNew.FilePath);
                 _ = await MessageBox.ShowError(this, new MessageCustomizableException(
                     $"Failed to open file {tooNew.FilePath}",
                     $"<translate:errors.failed.openfile>: {tooNew.FilePath}",

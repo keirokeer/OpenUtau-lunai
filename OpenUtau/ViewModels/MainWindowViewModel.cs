@@ -264,23 +264,30 @@ namespace OpenUtau.App.ViewModels {
           
             var args = Environment.GetCommandLineArgs();
             if (args.Length == 2 && File.Exists(args[1])) {
-                try {
-                    Core.Format.Formats.LoadProject(new string[] { args[1] });
-                    Page = 1;
-                    DocManager.Inst.ExecuteCmd(new VoiceColorRemappingNotification(-1, true));
-                } catch (Exception e) {
-                    var customEx = new MessageCustomizableException($"Failed to open file {args[1]}", $"<translate:errors.failed.openfile>: {args[1]}", e);
-                    DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(customEx));
-                }
+                // Defer to OpenProject so version mismatch warns the same way as File→Open.
+                _ = OpenProjectAndShowPage(new[] { args[1] });
                 return;
             }
         }
 
-        public void NewProject() {
+        async Task OpenProjectAndShowPage(string[] files) {
+            try {
+                await OpenProject(files);
+                Page = 1;
+            } catch (Exception e) {
+                var customEx = new MessageCustomizableException(
+                    $"Failed to open file {files.FirstOrDefault()}",
+                    $"<translate:errors.failed.openfile>: {files.FirstOrDefault()}",
+                    e);
+                DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(customEx));
+            }
+        }
+
+        public async void NewProject() {
             var defaultTemplate = Path.Combine(PathManager.Inst.TemplatesPath, "default.ustx");
             if (File.Exists(defaultTemplate)) {
                 try {
-                    OpenProject(new[] { defaultTemplate });
+                    await OpenProject(new[] { defaultTemplate });
                     DocManager.Inst.Project.Saved = false;
                     DocManager.Inst.Project.FilePath = string.Empty;
                     this.RaisePropertyChanged(nameof(Title));
@@ -296,14 +303,14 @@ namespace OpenUtau.App.ViewModels {
 
 
 
-        public async void OpenProject(string[] files, Core.Format.ProjectImportOptions? importOptions = null, bool forceOpenNewer = false) {
+        public async Task OpenProject(string[] files, Core.Format.ProjectImportOptions? importOptions = null, bool forceOpenNewer = false) {
             if (files == null) {
                 return;
             }
             DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), true, "project"));
             try {
+                var lifetime = Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
                 if (files.Any(DocManager.IsAutoSaveFile)) {
-                    var lifetime = Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
                     if (lifetime?.MainWindow != null) {
                         await MessageBox.Show(
                             lifetime.MainWindow,
@@ -313,18 +320,43 @@ namespace OpenUtau.App.ViewModels {
                     }
                 }
 
-                Core.Format.Formats.LoadProject(files, importOptions, forceOpenNewer);
+                // forceOpenNewer is unused: Load always opens and adapts any ustx.
+                Core.Format.Formats.LoadProject(files, importOptions, forceOpenNewer: true);
                 DocManager.Inst.ExecuteCmd(new VoiceColorRemappingNotification(-1, true));
                 this.RaisePropertyChanged(nameof(Title));
+                await WarnIfUstxVersionMismatchAsync(lifetime?.MainWindow);
             } finally {
                 DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), false, "project"));
             }
             DocManager.Inst.Recovered = false;
         }
 
-        public void OpenRecent(string file) {
+        /// <summary>
+        /// After a successful open, warn when the file's ustx_version differed from this build.
+        /// Opening itself is never blocked.
+        /// </summary>
+        static async Task WarnIfUstxVersionMismatchAsync(Window? owner) {
+            var project = DocManager.Inst.Project;
+            if (project?.openedFromUstxVersion is not Version from
+                || from == Core.Format.Ustx.kUstxVersion
+                || owner == null) {
+                return;
+            }
+            string message = string.Format(
+                ThemeManager.GetString("dialogs.project.versionmismatch.message"),
+                from,
+                Core.Format.Ustx.kUstxVersion,
+                project.FilePath ?? string.Empty);
+            await MessageBox.Show(
+                owner,
+                message,
+                ThemeManager.GetString("dialogs.project.versionmismatch.caption"),
+                MessageBox.MessageBoxButtons.Ok);
+        }
+
+        public async void OpenRecent(string file) {
             try {
-                OpenProject(new string[] { file });
+                await OpenProject(new string[] { file });
                 Page = 1;
             } catch (Exception e) {
                 var customEx = new MessageCustomizableException("Failed to open recent", "<translate:errors.failed.openfile>: recent project", e);
@@ -332,9 +364,9 @@ namespace OpenUtau.App.ViewModels {
             }
         }
 
-        public void OpenTemplate(string file) {
+        public async void OpenTemplate(string file) {
             try {
-                OpenProject(new string[] { file });
+                await OpenProject(new string[] { file });
                 Page = 1;
                 DocManager.Inst.Project.Saved = false;
                 DocManager.Inst.Project.FilePath = string.Empty;

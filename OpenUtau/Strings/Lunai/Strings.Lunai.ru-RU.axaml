@@ -80,6 +80,14 @@
   <system:String x:Key="dialogs.importproject.timesig">Размеры такта</system:String>
   <system:String x:Key="dialogs.messagebox.openlink">Открыть страницу загрузки</system:String>
   <system:String x:Key="dialogs.messagebox.openpackages">Менеджер пакетов</system:String>
+  <system:String x:Key="dialogs.project.versionmismatch.caption">Версия формата проекта отличается</system:String>
+  <system:String x:Key="dialogs.project.versionmismatch.message">Версия формата ustx этого проекта отличается от текущей сборки OpenUtau Lunai.
+
+Версия файла: {0}
+Эта сборка: {1}
+Файл: {2}
+
+Проект открыт и приведён к текущему формату. Данные из неизвестного более нового формата могли быть проигнорированы. Сохраните проект, чтобы зафиксировать адаптированную версию.</system:String>
   <system:String x:Key="dialogs.project.versiontoonew.caption">Несовместимая версия проекта</system:String>
   <system:String x:Key="dialogs.project.versiontoonew.message">Этот проект сохранён в более новом формате ustx, чем поддерживает эта сборка OpenUtau Lunai.
 

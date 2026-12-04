@@ -150,22 +150,37 @@ namespace OpenUtau.Core.Format {
             }
         }
 
+        /// <param name="forceOpenNewer">
+        /// Ignored: any .ustx is always opened and upgraded/adapted to
+        /// <see cref="kUstxVersion"/>. Kept for call-site compatibility.
+        /// </param>
         public static UProject Load(string filePath, bool forceOpenNewer = false) {
+            _ = forceOpenNewer;
             string text = File.ReadAllText(filePath, Encoding.UTF8);
-            UProject project = Yaml.DefaultDeserializer.Deserialize<UProject>(text);
+            UProject project;
+            try {
+                project = Yaml.DefaultDeserializer.Deserialize<UProject>(text);
+            } catch (Exception ex) {
+                // Retry with a sanitized ustx_version if a date-like / odd value broke Version parsing.
+                string sanitized = SanitizeUstxVersionYaml(text);
+                if (ReferenceEquals(sanitized, text)) {
+                    throw;
+                }
+                Log.Warning(ex, "ustx deserialize failed; retrying with sanitized ustx_version ({Path})", filePath);
+                project = Yaml.DefaultDeserializer.Deserialize<UProject>(sanitized);
+            }
             AddDefaultExpressions(project);
             project.FilePath = filePath;
             project.Saved = true;
             project.AfterLoad();
             project.ValidateFull();
             // Missing ustx_version → treat as oldest and run upgrade steps below.
+            // Never refuse to open: always convert to kUstxVersion and let the UI warn.
             var fileVersion = project.ustxVersion ?? new Version(0, 0);
+            project.openedFromUstxVersion = fileVersion;
             if (fileVersion > kUstxVersion) {
-                if (!forceOpenNewer) {
-                    throw new ProjectVersionTooNewException(filePath, fileVersion, kUstxVersion);
-                }
                 Log.Warning(
-                    "Opening project newer than this build supports: file={FileVersion}, supported={SupportedVersion}, path={Path}",
+                    "Opening project newer than this build supports (will adapt): file={FileVersion}, supported={SupportedVersion}, path={Path}",
                     fileVersion, kUstxVersion, filePath);
             } else if (fileVersion < kUstxVersion) {
                 Log.Information($"Upgrading project from {fileVersion} to {kUstxVersion}");
@@ -215,6 +230,32 @@ namespace OpenUtau.Core.Format {
             }
             project.ustxVersion = kUstxVersion;
             return project;
+        }
+
+        /// <summary>
+        /// If <c>ustx_version</c> is unparsable as <see cref="Version"/>, replace it with 0.0
+        /// so the rest of the project can still load.
+        /// </summary>
+        static string SanitizeUstxVersionYaml(string text) {
+            const string key = "ustx_version:";
+            int i = text.IndexOf(key, StringComparison.Ordinal);
+            if (i < 0) {
+                return text;
+            }
+            int valueStart = i + key.Length;
+            while (valueStart < text.Length && (text[valueStart] == ' ' || text[valueStart] == '\t')) {
+                valueStart++;
+            }
+            int valueEnd = valueStart;
+            while (valueEnd < text.Length && text[valueEnd] != '\r' && text[valueEnd] != '\n') {
+                valueEnd++;
+            }
+            string raw = text.Substring(valueStart, valueEnd - valueStart).Trim().Trim('"', '\'');
+            if (Version.TryParse(raw, out _)) {
+                return text;
+            }
+            Log.Warning("Replacing unparsable ustx_version {Raw} with 0.0", raw);
+            return text.Substring(0, valueStart) + "0.0" + text.Substring(valueEnd);
         }
     }
 }
