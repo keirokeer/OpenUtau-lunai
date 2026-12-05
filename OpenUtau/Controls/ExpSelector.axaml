@@ -3,118 +3,65 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:OpenUtau.App.ViewModels"
-             x:Class="OpenUtau.App.Controls.ExpSelector">
+             x:Class="OpenUtau.App.Controls.ExpSelector"
+             PointerPressed="OnPointerPressed">
   <Design.DataContext>
     <vm:ExpSelectorViewModel/>
   </Design.DataContext>
-  <Grid Height="22" Width="60" Background="{Binding Background}" PointerPressed="TextBlockPointerPressed">
-    <ComboBox VerticalAlignment="Center" HorizontalAlignment="Left" Height="22"
-              Focusable="False" Foreground="{Binding TagBrush}" Background="Transparent" Width="20"
-              SelectedItem="{Binding Descriptor}" ItemsSource="{Binding Descriptors}" SelectedIndex="{Binding SelectedIndex}">
-      <ComboBox.SelectionBoxItemTemplate>
-        <DataTemplate><Panel/></DataTemplate>
-      </ComboBox.SelectionBoxItemTemplate>
-      <ComboBox.Styles>
-        <Style Selector="ComboBox">
-          <Setter Property="Padding" Value="{DynamicResource ComboBoxPadding}" />
-          <Setter Property="FocusAdorner" Value="{x:Null}" />
-          <Setter Property="MaxDropDownHeight" Value="330" />
-          <Setter Property="Background" Value="Transparent" />
-          <Setter Property="BorderThickness" Value="0" />
-          <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
-          <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
-          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-          <Setter Property="VerticalContentAlignment" Value="Center" />
-          <Setter Property="HorizontalAlignment" Value="Left" />
-          <Setter Property="VerticalAlignment" Value="Top" />
-          <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
-          <Setter Property="ItemsPanel">
-            <ItemsPanelTemplate>
-              <WrapPanel Orientation="Vertical" />
-            </ItemsPanelTemplate>
-          </Setter>
-          <Setter Property="Template">
-            <ControlTemplate>
-              <DataValidationErrors>
-                <Grid RowDefinitions="Auto, *, Auto"
-                      ColumnDefinitions="4,22">
-                  <Border x:Name="Background"
-                          Grid.Row="1"
-                          Grid.Column="0"
-                          Grid.ColumnSpan="2"
-                          Background="{TemplateBinding Background}"
-                          BorderBrush="{TemplateBinding BorderBrush}"
-                          BorderThickness="{TemplateBinding BorderThickness}"
-                          MinWidth="{DynamicResource ComboBoxThemeMinWidth}" />
-
-                  <Viewbox UseLayoutRounding="False"
-                           MinHeight="{DynamicResource ComboBoxMinHeight}"
-                           Grid.Row="1"
-                           Grid.Column="1"
-                           IsHitTestVisible="False"
-                           Margin="0,0,10,0"
-                           Height="12"
-                           Width="12"
-                           HorizontalAlignment="Right"
-                           VerticalAlignment="Center">
-                    <Panel>
-                      <Panel Height="12"
-                             Width="12" />
-                      <Path x:Name="DropDownGlyph"
-                            Stretch="Uniform"
-                            VerticalAlignment="Center"
-                            Fill="{TemplateBinding Foreground}"
-                            Data="M1939 486L2029 576L1024 1581L19 576L109 486L1024 1401L1939 486Z" />
-                    </Panel>
-                  </Viewbox>
-                  <Popup Name="PART_Popup"
-                         WindowManagerAddShadowHint="False"
-                         IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}"
-                         MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"
-                         MaxHeight="{TemplateBinding MaxDropDownHeight}"
-                         Placement="AnchorAndGravity"
-                         PlacementAnchor="Top"
-                         PlacementGravity="TopRight"
-                         IsLightDismissEnabled="True">
-                    <Border x:Name="PopupBorder"
-                            Background="{DynamicResource ComboBoxDropDownBackground}"
-                            BorderBrush="{DynamicResource ComboBoxDropDownBorderBrush}"
-                            BorderThickness="1"
-                            Padding="{DynamicResource ComboBoxDropdownBorderPadding}"
-                            HorizontalAlignment="Stretch"
-                            CornerRadius="{DynamicResource OverlayCornerRadius}">
-                      <ScrollViewer Classes="noOverlayScroll"
-                                    HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
-                                    VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
-                        <ItemsPresenter Name="PART_ItemsPresenter"
-                                        Margin="{DynamicResource ComboBoxDropdownContentMargin}"
-                                        ItemsPanel="{TemplateBinding ItemsPanel}" />
-                      </ScrollViewer>
-                    </Border>
-                  </Popup>
-                </Grid>
-              </DataValidationErrors>
-            </ControlTemplate>
-          </Setter>
+  <UserControl.ContextMenu>
+    <!-- Vertical WrapPanel fills a column to ~330px then starts the next column (no vertical scroll).
+         Avalonia ContextMenu defaults MaxWidth≈456 which clips extra columns — raise it. -->
+    <ContextMenu Name="ExpPickerMenu"
+                 Classes="expPicker"
+                 ItemsSource="{Binding MenuItems}"
+                 Placement="BottomEdgeAlignedLeft"
+                 MaxWidth="2400"
+                 ClipToBounds="False"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 ScrollViewer.VerticalScrollBarVisibility="Disabled">
+      <ContextMenu.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel Orientation="Vertical" MaxHeight="330"/>
+        </ItemsPanelTemplate>
+      </ContextMenu.ItemsPanel>
+      <ContextMenu.Styles>
+        <Style Selector="ContextMenu.expPicker">
+          <Setter Property="MaxWidth" Value="2400"/>
+          <Setter Property="ClipToBounds" Value="False"/>
         </Style>
-        <Style Selector="ComboBoxItem">
-          <Setter Property="MinWidth" Value="60" />
-          <Setter Property="Padding" Value="8,2" />
-          <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Style Selector="ContextMenu.expPicker /template/ ScrollViewer">
+          <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+          <Setter Property="VerticalScrollBarVisibility" Value="Disabled"/>
+          <Setter Property="MaxWidth" Value="2400"/>
         </Style>
-        <Style Selector="ComboBox:pointerover /template/ Border#Background">
-          <Setter Property="Background" Value="Transparent"/>
+        <Style Selector="MenuItem">
+          <Setter Property="Header" Value="{Binding Header}"/>
+          <Setter Property="Command" Value="{Binding Command, FallbackValue={x:Null}}"/>
+          <Setter Property="CommandParameter" Value="{Binding CommandParameter}"/>
+          <Setter Property="ItemsSource" Value="{Binding Items}"/>
+          <Setter Property="Icon" Value="{Binding Icon}"/>
+          <Setter Property="IsEnabled" Value="{Binding IsEnabled}"/>
+          <Setter Property="MinWidth" Value="60"/>
         </Style>
-        <Style Selector="ComboBox:pressed /template/ Border#Background">
-          <Setter Property="Background" Value="Transparent"/>
-        </Style>
-        <Style Selector="ComboBox:pressed /template/ Border#DropDownOverlay">
-          <Setter Property="Width" Value="0"/>
-        </Style>
-      </ComboBox.Styles>
-    </ComboBox>
-    <TextBlock Margin="20,0,6,0" FontSize="12" VerticalAlignment="Center"
+      </ContextMenu.Styles>
+    </ContextMenu>
+  </UserControl.ContextMenu>
+  <Grid Height="22" Width="60" Background="{Binding Background}">
+    <Viewbox UseLayoutRounding="False"
+             IsHitTestVisible="False"
+             Margin="4,0,0,0"
+             Height="10"
+             Width="10"
+             HorizontalAlignment="Left"
+             VerticalAlignment="Center">
+      <Path Stretch="Uniform"
+            VerticalAlignment="Center"
+            Fill="{Binding TagBrush}"
+            Data="M1939 486L2029 576L1024 1581L19 576L109 486L1024 1401L1939 486Z" />
+    </Viewbox>
+    <TextBlock Margin="18,0,6,0" FontSize="12" VerticalAlignment="Center"
                HorizontalAlignment="Right" Foreground="{Binding TagBrush}"
-               TextAlignment="Right" Text="{Binding Header}"/>
+               TextAlignment="Right" Text="{Binding Header}"
+               IsHitTestVisible="False"/>
   </Grid>
 </UserControl>
