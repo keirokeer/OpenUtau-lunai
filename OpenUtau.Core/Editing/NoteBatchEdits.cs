@@ -590,7 +590,8 @@ namespace OpenUtau.Core.Editing {
                 // Reverse traversal: later phrases write first; phoneme frames always
                 // overwrite as usual. Overlapping DiffSinger SP is split at the midpoint
                 // (each phrase writes up to mid); SP on a neighbour's body is withheld.
-                // Classic pitch-from-source marks SP/gaps unvoiced instead (voiced != null).
+                // Classic pitch-from-source marks SP/gaps unvoiced (voiced != null).
+                // DiffSinger (incl. Ctrl+Alt+Shift+R) leaves voiced null so SP/AP + pads write.
                 bool writeSpPads = result.voiced == null;
                 foreach (var (start, end) in DiffSingerRetake.GetRetakeFrameRanges(
                     result.retakeMask, result.tones.Length)) {
