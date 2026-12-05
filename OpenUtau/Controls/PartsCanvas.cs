@@ -354,19 +354,48 @@ namespace OpenUtau.App.Controls {
 
         /// <summary>
         /// Whether a point, in this canvas's coordinates, is on the piano roll's view overlay.
-        /// Lunai hits the whole frame, not only a drag grip.
+        /// Lunai hits the whole frame, not only a drag grip. Part edges (resize) and wave fade
+        /// handles win over the overlay so the white viewport frame does not steal those grabs.
         /// </summary>
         public bool HitPianoRollViewport(Point point) {
-            return PianoRollViewportRect() is Rect viewport && viewport.Contains(point);
+            return PianoRollViewportRect() is Rect viewport
+                && viewport.Contains(point)
+                && !IsPartEdgeOrFadeHandle(point);
         }
 
         /// <summary>Shows the overlay as hovered while the pointer is over the piano roll's view.</summary>
         public void HoverPianoRollViewport(Point? point) {
-            bool hovered = point is Point p && PianoRollViewportRect() is Rect viewport && viewport.Contains(p);
+            bool hovered = point is Point p && HitPianoRollViewport(p);
             if (viewportIndicator.Hovered != hovered) {
                 viewportIndicator.Hovered = hovered;
                 viewportIndicator.InvalidateVisual();
             }
+        }
+
+        bool IsPartEdgeOrFadeHandle(Point point) {
+            foreach (var partControl in partControls.Values) {
+                var bounds = partControl.Bounds;
+                if (!partControl.IsVisible
+                    || point.Y < bounds.Top || point.Y >= bounds.Bottom
+                    || point.X < bounds.Left || point.X > bounds.Right) {
+                    continue;
+                }
+                if (point.X < bounds.Left + ViewConstants.ResizeMargin
+                    || point.X > bounds.Right - ViewConstants.ResizeMargin) {
+                    return true;
+                }
+                if (partControl.part is UWavePart && point.Y < bounds.Top + 6) {
+                    double fadeIn = bounds.Left + partControl.FadeIn;
+                    if (fadeIn < point.X && point.X < fadeIn + 6) {
+                        return true;
+                    }
+                    double fadeOut = bounds.Left + partControl.FadeOut;
+                    if (fadeOut - 6 < point.X && point.X < fadeOut) {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         /// <summary>
