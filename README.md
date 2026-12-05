@@ -29,6 +29,8 @@ Extras in this fork:
 
 Windows, macOS, and Linux. In-app updates when a new release is out.
 
+**Windows:** Setup installs to `%LocalAppData%\OpenUtau-Lunai\current` (Velopack one-click, no folder picker). Settings and singers stay in `Documents\OpenUtau-Lunai` / `Documents\OpenUtau` and are never replaced by install or update.
+
 ## Upstream
 
 Based on [openutau/OpenUtau](https://github.com/openutau/OpenUtau). Alongside Lunai-specific work, this fork also includes many features from upstream pull requests that are not yet released or merged into the original repository.

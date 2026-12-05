@@ -13,6 +13,11 @@
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
     <Version>0.0.0</Version>
     <AssemblyName>OpenUtau-Lunai</AssemblyName>
+    <Product>OpenUtau Lunai</Product>
+    <Authors>keirokeer</Authors>
+    <Company>Lunai Project</Company>
+    <Copyright>Copyright © OpenUtau contributors and Lunai Project</Copyright>
+    <Description>OpenUtau Lunai, a DiffSinger-focused fork of OpenUtau</Description>
     <ApplicationIcon>Assets\open-utau.ico</ApplicationIcon>
     <PublishReadyToRun>true</PublishReadyToRun>
     <DebugType>embedded</DebugType>

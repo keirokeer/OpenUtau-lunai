@@ -17,7 +17,8 @@ namespace OpenUtau.App.ViewModels {
         public const string LunaiRepoUrl = "https://github.com/keirokeer/OpenUtau-lunai";
         public const string LunaiDiscordInviteUrl = "https://discord.gg/GKSxrSd7mB";
         public const string LunaiSupportEmail = "lunaiproject@gmail.com";
-        public const string VelopackPackId = "OpenUtau.Lunai";
+        /// <summary>Velopack pack id = install root under %LocalAppData%\{id}\current.</summary>
+        public const string VelopackPackId = "OpenUtau-Lunai";
 
         [Reactive] public partial string UpdaterStatus { get; set; }
         [Reactive] public partial string ReleaseNotes { get; set; }
