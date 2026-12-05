@@ -154,17 +154,7 @@ namespace OpenUtau.App.Controls {
             }
             double leftTick = TickOffset - 480;
             double rightTick = TickOffset + Bounds.Width / TickWidth + 480;
-            // The phonemes of the other parts on the track, see-through as their notes are.
-            using (context.PushOpacity(NotesCanvas.OtherPartOpacity)) {
-                foreach (var other in viewModel.OtherPartsOnTrack) {
-                    int offset = other.position - Part.position;
-                    if (other.Duration + offset <= leftTick || rightTick <= offset) {
-                        continue;
-                    }
-                    using var moved = context.PushTransform(Matrix.CreateTranslation(offset * TickWidth, 0));
-                    RenderPhonemes(context, viewModel, other, leftTick - offset, rightTick - offset);
-                }
-            }
+            // Neighbor parts stay on the note canvas only; the phoneme lane is for the open part.
             RenderPhonemes(context, viewModel, Part, leftTick, rightTick);
         }
 
