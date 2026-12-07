@@ -1554,20 +1554,28 @@ namespace OpenUtau.App.ViewModels {
         }
 
         bool IsExpSupported(string expKey) {
-            if (Project == null || Part == null || Project.tracks.Count <= Part.trackNo) {
+            // VoiceColorExp is cleared in UTrack.Singer's setter and only rebuilt on
+            // Validate, which DocManager may defer to the next frame — so this runs
+            // with VoiceColorExp still null after TrackChangeSingerCommand.
+            if (Project == null || Part == null || Project.tracks == null
+                || Part.trackNo < 0 || Project.tracks.Count <= Part.trackNo) {
                 return true;
             }
             var track = Project.tracks[Part.trackNo];
-            if (track.RendererSettings.Renderer == null) {
+            var renderer = track?.RendererSettings?.Renderer;
+            if (track == null || renderer == null || string.IsNullOrEmpty(expKey)) {
                 return true;
             }
-            if (track.TryGetExpDescriptor(Project, expKey, out var descriptor)) {
+            if (track.TryGetExpDescriptor(Project, expKey, out var descriptor) && descriptor != null) {
                 // Masked curves are for expression graphs, which read them whatever the renderer.
                 return descriptor.type == UExpressionType.MaskedCurve
-                    || track.RendererSettings.Renderer.SupportsExpression(descriptor);
+                    || renderer.SupportsExpression(descriptor);
             }
-            if (expKey == track.VoiceColorExp.abbr) {
-                return track.RendererSettings.Renderer.SupportsExpression(track.VoiceColorExp);
+            if (track.VoiceColorExp != null && expKey == track.VoiceColorExp.abbr) {
+                return renderer.SupportsExpression(track.VoiceColorExp);
+            }
+            if (track.VoiceColor2Exp != null && expKey == track.VoiceColor2Exp.abbr) {
+                return renderer.SupportsExpression(track.VoiceColor2Exp);
             }
             return true;
         }
