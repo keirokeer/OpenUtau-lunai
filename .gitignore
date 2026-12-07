@@ -348,3 +348,6 @@ appcast.*.xml
 *.tar.gz
 .vscode/
 Microsoft.AI.DirectML
+
+OpenUtau.Core/Plushie/_wip/
+

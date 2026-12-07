@@ -133,4 +133,7 @@
   <PropertyGroup Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' == 'true'">
     <DefineConstants>WINDOWS</DefineConstants>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Plushie\_wip\**\*" />
+  </ItemGroup>
 </Project>

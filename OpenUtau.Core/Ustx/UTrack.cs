@@ -35,6 +35,11 @@ namespace OpenUtau.Core.Ustx {
             if (renderer != Renderer?.ToString()) {
                 Renderer = Renderers.GetOrCreate(renderer);
             }
+            // Unknown / removed renderer ids (e.g. old project strings) leave Renderer null.
+            if (Renderer == null && track.Singer != null && track.Singer.Found) {
+                renderer = Renderers.GetDefaultRenderer(track.Singer.SingerType);
+                Renderer = Renderers.GetOrCreate(renderer);
+            }
             if (renderer == Renderers.CLASSIC) {
                 if (string.IsNullOrEmpty(resampler)) {
                     if (!Util.Preferences.Default.DefaultResamplers.TryGetValue(renderer, out resampler)) {

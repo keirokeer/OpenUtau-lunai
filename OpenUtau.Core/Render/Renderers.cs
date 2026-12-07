@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,11 +17,26 @@ namespace OpenUtau.Core.Render {
         public const string DIFFSINGER = "DIFFSINGER";
         public const string VOICEVOX = "VOICEVOX";
 
+        /// <summary>
+        /// Native WORLD synth adapted from OpenUtau Worldline (GENC/TENC/BREC/VOIC).
+        /// </summary>
+        public const string PLUSHIE_WORLDLINE = "PLUSHIE-WORLDLINE";
+        public const string PLUSHIE_NHV = "PLUSHIE-NHV";
+        public const string PLUSHIE_NSF = "PLUSHIE-NSF";
+
+        /// <summary>Shared expression-graph slot for all Plushie backends.</summary>
+        public const string PLUSHIE = "PLUSHIE";
+
         static readonly string[] classicRenderers = new[] { WORLDLINE_R, WORLDLINE_R11, CLASSIC };
         static readonly string[] enunuRenderers = new[] { ENUNU };
         static readonly string[] vogenRenderers = new[] { VOGEN };
         static readonly string[] diffSingerRenderers = new[] { DIFFSINGER };
         static readonly string[] voicevoxRenderers = new[] { VOICEVOX };
+        static readonly string[] plushieRenderers = new[] {
+            PLUSHIE_WORLDLINE,
+            PLUSHIE_NHV,
+            PLUSHIE_NSF,
+        };
         static readonly string[] noRenderers = new string[0];
 
         public static string[] GetSupportedRenderers(USingerType singerType) {
@@ -36,6 +51,8 @@ namespace OpenUtau.Core.Render {
                     return diffSingerRenderers;
                 case USingerType.Voicevox:
                     return voicevoxRenderers;
+                case USingerType.Plushie:
+                    return plushieRenderers;
                 default:
                     return noRenderers;
             }
@@ -65,7 +82,6 @@ namespace OpenUtau.Core.Render {
             } else if (renderer == WORLDLINE_R2) {
                 return new WorldlineRenderer(version: 20);
             } else if (renderer == WORLDLINE_R11) {
-                // Before the prefix match below, which maps any WORLDLINE-* to R1.
                 return new WorldlineRenderer(version: 11);
             } else if (renderer?.StartsWith(WORLDLINE_R.Substring(0, 9)) ?? false) {
                 return new WorldlineRenderer(version: 10);
@@ -77,19 +93,20 @@ namespace OpenUtau.Core.Render {
                 return new DiffSinger.DiffSingerRenderer();
             } else if (renderer == VOICEVOX) {
                 return new Voicevox.VoicevoxRenderer();
+            } else if (renderer == PLUSHIE_WORLDLINE
+                       || renderer == PLUSHIE_NHV
+                       || renderer == PLUSHIE_NSF) {
+                return new Plushie.PlushieRenderer(renderer);
             }
             return null;
         }
 
-        // One instance per renderer id. Renderers are stateless or globally
-        // serialized (the static lockObj fields), so sharing an instance across
-        // tracks is behaviourally identical to today while an undo/redo that
-        // toggles the renderer no longer re-creates the pipeline object.
         static readonly ConcurrentDictionary<string, IRenderer> rendererCache =
             new ConcurrentDictionary<string, IRenderer>();
 
         public static IRenderer GetOrCreate(string renderer) {
-            return rendererCache.GetOrAdd(renderer ?? string.Empty, CreateRenderer);
+            var key = renderer ?? string.Empty;
+            return rendererCache.GetOrAdd(key, CreateRenderer);
         }
 
         readonly static ConcurrentDictionary<string, object> cacheLockMap

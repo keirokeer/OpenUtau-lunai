@@ -51,23 +51,30 @@ namespace OpenUtau.Core.DiffSinger {
         }
 
         /// <summary>
-        /// Whether this DiffSinger voicebank actually consumes the expression
-        /// (acoustic/pitch embeds), not merely whether the renderer knows the abbr.
-        /// Non-DiffSinger singers always return true.
+        /// Whether this voicebank actually consumes the expression.
+        /// DiffSinger: acoustic/pitch embeds. Voice-color curves (cl##) are capped to the
+        /// singer's subbanks. Other non-DiffSinger singers return true for non-color abbrs.
         /// </summary>
         public static bool IsExpressionAvailable(USinger? singer, string abbr) {
-            if (singer is not DiffSingerSinger dsSinger || !dsSinger.Found) {
-                return true;
-            }
             if (string.IsNullOrEmpty(abbr)) {
                 return false;
             }
             abbr = abbr.ToLowerInvariant();
             if (IsVoiceColorAbbr(abbr, out int colorIndex)) {
-                if (dsSinger.dsConfig.speakers == null || dsSinger.dsConfig.speakers.Count == 0) {
-                    return false;
+                if (singer is DiffSingerSinger dsForColor && dsForColor.Found) {
+                    if (dsForColor.dsConfig.speakers == null || dsForColor.dsConfig.speakers.Count == 0) {
+                        return false;
+                    }
+                    return colorIndex >= 1 && colorIndex <= dsForColor.Subbanks.Count;
                 }
-                return colorIndex >= 1 && colorIndex <= dsSinger.Subbanks.Count;
+                // Plushie / Classic / etc.: only cl01..clN for this singer's subbanks.
+                if (singer != null && singer.Found && singer.Subbanks != null && singer.Subbanks.Count > 0) {
+                    return colorIndex >= 1 && colorIndex <= singer.Subbanks.Count;
+                }
+                return false;
+            }
+            if (singer is not DiffSingerSinger dsSinger || !dsSinger.Found) {
+                return true;
             }
             return abbr switch {
                 Format.Ustx.DYN or Format.Ustx.PITD or Format.Ustx.CLR or Format.Ustx.SHFC or VPIT => true,

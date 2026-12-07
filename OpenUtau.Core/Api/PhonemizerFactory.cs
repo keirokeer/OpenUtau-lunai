@@ -235,6 +235,7 @@ namespace OpenUtau.Api {
                 return false;
             }
             return singer.SingerType is USingerType.DiffSinger
+                or USingerType.Plushie
                 or USingerType.Voicevox
                 or USingerType.Enunu
                 or USingerType.Vogen;
@@ -247,6 +248,7 @@ namespace OpenUtau.Api {
             }
             return singer.SingerType switch {
                 USingerType.DiffSinger => all.Where(IsDiffSingerPhonemizer),
+                USingerType.Plushie => all.Where(IsDiffSingerPhonemizer),
                 USingerType.Voicevox => all.Where(IsVoicevoxPhonemizer),
                 USingerType.Enunu => all.Where(IsEnunuPhonemizer),
                 USingerType.Vogen => all.Where(IsVogenPhonemizer),

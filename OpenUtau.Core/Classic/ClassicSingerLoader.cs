@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using OpenUtau.Core;
 using OpenUtau.Core.Ustx;
@@ -13,6 +13,8 @@ namespace OpenUtau.Classic {
                     return new Core.DiffSinger.DiffSingerSinger(v) as USinger;
                 case USingerType.Voicevox:
                     return new Core.Voicevox.VoicevoxSinger(v) as USinger;
+                case USingerType.Plushie:
+                    return new Core.Plushie.PlushieSinger(v) as USinger;
                 default:
                     return new ClassicSinger(v) as USinger;
             }

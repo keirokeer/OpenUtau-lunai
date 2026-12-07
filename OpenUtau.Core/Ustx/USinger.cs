@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -187,7 +187,7 @@ namespace OpenUtau.Core.Ustx {
         }
     }
 
-    [Flags] public enum USingerType { Classic = 0x1, Enunu = 0x2, Vogen = 0x4, DiffSinger = 0x5, Voicevox = 0x6 }
+    [Flags] public enum USingerType { Classic = 0x1, Enunu = 0x2, Vogen = 0x4, DiffSinger = 0x5, Voicevox = 0x6, Plushie = 0x8 }
 
     public static class SingerTypeUtils {
         public static Dictionary<USingerType?, string> SingerTypeNames = new Dictionary<USingerType?, string>(){
@@ -195,13 +195,15 @@ namespace OpenUtau.Core.Ustx {
             {USingerType.Enunu, "enunu"},
             {USingerType.DiffSinger, "diffsinger"},
             {USingerType.Voicevox, "voicevox"},
+            {USingerType.Plushie, "plushie"},
         };
 
-        public static Dictionary<string, USingerType> SingerTypeFromName = new Dictionary<string, USingerType>(){
+        public static Dictionary<string, USingerType> SingerTypeFromName = new Dictionary<string, USingerType>(StringComparer.OrdinalIgnoreCase){
             {"utau", USingerType.Classic},
             {"enunu", USingerType.Enunu},
             {"diffsinger", USingerType.DiffSinger},
             {"voicevox", USingerType.Voicevox},
+            {"plushie", USingerType.Plushie},
         };
 
     }

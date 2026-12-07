@@ -642,7 +642,8 @@ namespace OpenUtau.Core.Pipeline {
                     // adjacent phrases together when their padded audio would overlap
                     // (e.g. DiffSinger input padding). The merged phrase is capped so a run
                     // of short gaps cannot chain into one huge render unit.
-                    bool merge = renderer.ShouldMergePhrases(project, track, phonemes[i - 1], phonemes[i])
+                    bool merge = renderer != null
+                        && renderer.ShouldMergePhrases(project, track, phonemes[i - 1], phonemes[i])
                         && (maxMergeMs <= 0 || phonemes[i].EndMs - phonemes[start].PositionMs <= maxMergeMs);
                     if (!merge) {
                         logicalGroups.Add((start, i));
