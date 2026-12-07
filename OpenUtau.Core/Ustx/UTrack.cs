@@ -134,6 +134,10 @@ namespace OpenUtau.Core.Ustx {
         }
 
         public bool TryGetExpDescriptor(UProject project, string abbr, out UExpressionDescriptor descriptor) {
+            descriptor = null!;
+            if (string.IsNullOrEmpty(abbr) || project?.expressions == null) {
+                return false;
+            }
             if (abbr == Format.Ustx.CLR && VoiceColorExp != null) {
                 descriptor = VoiceColorExp;
                 return true;
@@ -141,20 +145,21 @@ namespace OpenUtau.Core.Ustx {
                 descriptor = VoiceColor2Exp;
                 return true;
             }
-            var trackExp = TrackExpressions.FirstOrDefault(e => e.abbr == abbr);
+            var trackExp = TrackExpressions?.FirstOrDefault(e => e != null && e.abbr == abbr);
             if (trackExp != null) {
                 descriptor = trackExp;
                 return true;
-            } else if (project.expressions.TryGetValue(abbr, out descriptor)) {
+            } else if (project.expressions.TryGetValue(abbr, out descriptor) && descriptor != null) {
                 return true;
             }
+            descriptor = null!;
             return false;
         }
 
         public List<UExpressionDescriptor> GetSupportedExps(UProject project) {
             var list = new List<UExpressionDescriptor>();
-            var renderer = RendererSettings.Renderer;
-            if (renderer == null) {
+            var renderer = RendererSettings?.Renderer;
+            if (renderer == null || project?.expressions == null) {
                 return list;
             }
             foreach (var descriptor in project.expressions.Values) {
