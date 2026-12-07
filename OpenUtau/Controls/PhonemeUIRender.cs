@@ -25,7 +25,11 @@ namespace OpenUtau.App.Controls {
         }
 
         public static bool IsDiffSingerTrack(UTrack? track) {
-            return track?.Singer != null && track.Singer.Found && track.Singer.SingerType == USingerType.DiffSinger;
+            if (track?.Singer == null || !track.Singer.Found) {
+                return false;
+            }
+            // Plushie uses the same lang-prefixed phoneme panel conventions as DiffSinger.
+            return track.Singer.SingerType is USingerType.DiffSinger or USingerType.Plushie;
         }
 
         /// <summary>

@@ -290,7 +290,7 @@ namespace OpenUtau.App.Controls {
 
         async void TrackSettingsButtonClicked(object sender, RoutedEventArgs args) {
             args.Handled = true;
-            if (track?.Singer is not { Found: true, SingerType: USingerType.Classic }) {
+            if (track?.Singer is not { Found: true, SingerType: USingerType.Classic or USingerType.Plushie }) {
                 return;
             }
             try {

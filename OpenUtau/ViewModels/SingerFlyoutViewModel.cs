@@ -125,6 +125,7 @@ namespace OpenUtau.App.ViewModels {
             USingerType.Enunu,
             USingerType.Vogen,
             USingerType.Voicevox,
+            USingerType.Plushie,
         };
 
         [Reactive] public partial IReadOnlyList<object> Items { get; set; } = Array.Empty<object>();
@@ -243,6 +244,7 @@ namespace OpenUtau.App.ViewModels {
             USingerType.Enunu => "ENUNU",
             USingerType.Vogen => "Vogen",
             USingerType.Voicevox => "VOICEVOX",
+            USingerType.Plushie => "Plushie",
             _ => type.ToString(),
         };
 

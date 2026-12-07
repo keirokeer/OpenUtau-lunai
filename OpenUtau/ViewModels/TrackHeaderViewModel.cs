@@ -536,7 +536,10 @@ namespace OpenUtau.App.ViewModels {
         }
 
         void UpdateTrackSettingsVisibility() {
-            IsTrackSettingsVisible = track.Singer is { Found: true, SingerType: USingerType.Classic };
+            IsTrackSettingsVisible = track.Singer is {
+                Found: true,
+                SingerType: USingerType.Classic or USingerType.Plushie
+            };
         }
 
         public void ManuallyRaise() {

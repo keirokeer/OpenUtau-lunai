@@ -55,16 +55,19 @@ namespace OpenUtau.App.ViewModels {
             new ObservableCollectionExtended<IWavtool>();
         readonly ObservableCollectionExtended<GraphChoice> graphs =
             new ObservableCollectionExtended<GraphChoice>();
+        readonly USingerType singerType;
 
         public TrackSettingsViewModel(UTrack track) {
             ToolsManager.Inst.Initialize();
             Track = track;
-            RendererOptions = Renderers.GetSupportedRenderers(USingerType.Classic)
+            singerType = track.Singer?.SingerType ?? USingerType.Classic;
+            var rendererIds = Renderers.GetSupportedRenderers(singerType);
+            RendererOptions = rendererIds
                 .Select(id => new TrackRendererOption(id, FormatRendererName(id)))
                 .ToArray();
 
             var currentRenderer = string.IsNullOrEmpty(Track.RendererSettings.renderer)
-                ? Renderers.GetDefaultRenderer(USingerType.Classic)
+                ? Renderers.GetDefaultRenderer(singerType)
                 : Track.RendererSettings.renderer;
             SelectedRenderer = RendererOptions.FirstOrDefault(option =>
                 string.Equals(option.Id, currentRenderer, StringComparison.OrdinalIgnoreCase))
@@ -92,7 +95,6 @@ namespace OpenUtau.App.ViewModels {
                 HasRenderer = true;
                 var project = DocManager.Inst.Project;
                 var library = project.expressionGraphs ?? new List<Core.ExpressionGraph.UExpressionGraph>();
-                // The Worldline-R variants share Worldline-R's graphs.
                 string slot = Renderers.GetExpressionGraphSlot(renderer);
                 bool InSlot(Core.ExpressionGraph.UExpressionGraph g) =>
                     g.renderer != null && Renderers.GetExpressionGraphSlot(g.renderer) == slot;
@@ -135,12 +137,15 @@ namespace OpenUtau.App.ViewModels {
                 Renderers.WORLDLINE_R => "WORLDLINE-R",
                 Renderers.WORLDLINE_R11 => "WORLDLINE-R1.1",
                 Renderers.WORLDLINE_R2 => "WORLDLINE-R2",
+                Renderers.PLUSHIE_WORLDLINE => "Plushie (Worldline)",
+                Renderers.PLUSHIE_NHV => "Plushie (NHVSing V3.3)",
+                Renderers.PLUSHIE_NSF => "Plushie (PC-NSF-HiFiGAN)",
                 _ => id,
             };
         }
 
         void UpdateClassicToolsVisibility(string? rendererId) {
-            bool classic = rendererId == Renderers.CLASSIC;
+            bool classic = singerType == USingerType.Classic && rendererId == Renderers.CLASSIC;
             NeedsResampler = classic;
             NeedsWavtool = classic;
         }
@@ -174,7 +179,7 @@ namespace OpenUtau.App.ViewModels {
                 string? id = Graph.Id;
                 Core.ExpressionGraph.ExpressionGraphEdits.Apply(project, draft => draft.TrackOverrides[index] = id);
             }
-            if (Track.Singer?.SingerType != USingerType.Classic) {
+            if (Track.Singer?.SingerType is not (USingerType.Classic or USingerType.Plushie)) {
                 return;
             }
             DocManager.Inst.StartUndoGroup("command.track.setting");
@@ -183,6 +188,9 @@ namespace OpenUtau.App.ViewModels {
             if (settings.renderer == Renderers.CLASSIC) {
                 settings.resampler = Resampler?.ToString() ?? string.Empty;
                 settings.wavtool = Wavtool?.ToString() ?? string.Empty;
+            } else {
+                settings.resampler = string.Empty;
+                settings.wavtool = string.Empty;
             }
             DocManager.Inst.ExecuteCmd(new TrackChangeRenderSettingCommand(DocManager.Inst.Project, Track, settings));
             DocManager.Inst.EndUndoGroup();

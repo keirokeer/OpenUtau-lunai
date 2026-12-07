@@ -84,10 +84,12 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool PianoRollFullscreen { get; set; }
         public bool UsesExpandedPianoRollLayout => PianoRollDetached || PianoRollFullscreen;
         public bool IsSidePanelVisible => !UsesExpandedPianoRollLayout;
-        public bool IsLeftDockPanelVisible => (ShowAppearancePanel || ShowDiffSingerPanel || (ShowExpressionDefaultsPanel && IsDiffSingerTrack)) && !UsesExpandedPianoRollLayout;
+        public bool IsLeftDockPanelVisible => (ShowAppearancePanel || ShowDiffSingerPanel || (ShowExpressionDefaultsPanel && UsesTrackExpressionPanel)) && !UsesExpandedPianoRollLayout;
         public bool IsAppearancePanelVisible => ShowAppearancePanel && !UsesExpandedPianoRollLayout;
         public bool IsDiffSingerPanelVisible => ShowDiffSingerPanel && !UsesExpandedPianoRollLayout;
-        public bool IsExpressionDefaultsPanelVisible => ShowExpressionDefaultsPanel && IsDiffSingerTrack && !UsesExpandedPianoRollLayout;
+        public bool IsExpressionDefaultsPanelVisible => ShowExpressionDefaultsPanel && UsesTrackExpressionPanel && !UsesExpandedPianoRollLayout;
+        /// <summary>DiffSinger or Plushie: expression defaults / lanes filtered by renderer.</summary>
+        public bool UsesTrackExpressionPanel => IsDiffSingerTrack || IsPlushieTrack;
         public bool IsThemeEditorPanelVisible => ShowThemeEditorPanel && IsAppearancePanelVisible;
         public bool IsAppearanceOnlyGapResizeVisible => IsLeftDockPanelVisible && !IsThemeEditorPanelVisible;
         public GridLength PianoRollSideColumnWidth => UsesExpandedPianoRollLayout ? new GridLength(0) : new GridLength(48);
@@ -96,6 +98,7 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool ShowDiffSingerPanel { get; set; }
         [Reactive] public partial bool ShowExpressionDefaultsPanel { get; set; }
         [Reactive] public partial bool IsDiffSingerTrack { get; private set; }
+        [Reactive] public partial bool IsPlushieTrack { get; private set; }
         [Reactive] public partial bool ShowThemeEditorPanel { get; set; }
         [Reactive] public partial string? ThemeEditorPath { get; set; }
         [Reactive] public partial double AppearancePanelWidth { get; set; }
@@ -578,6 +581,11 @@ namespace OpenUtau.App.ViewModels {
         void UpdateDiffSingerTrackVisibility() {
             var singer = GetOpenTrackSinger();
             bool isDiffSinger = singer is { Found: true, SingerType: USingerType.DiffSinger };
+            bool isPlushie = singer is { Found: true, SingerType: USingerType.Plushie };
+            // Plushie shares DiffSinger phonemizers + phoneme panel + expression filtering,
+            // but not DS acoustic docks/tools.
+            bool usesDsPhonemePanel = isDiffSinger || isPlushie;
+            bool layoutDirty = false;
             if (IsDiffSingerTrack != isDiffSinger) {
                 IsDiffSingerTrack = isDiffSinger;
                 if (!isDiffSinger) {
@@ -589,12 +597,20 @@ namespace OpenUtau.App.ViewModels {
                     }
                     // Keep ShowExpressionDefaultsPanel preference; hide via IsExpressionDefaultsPanelVisible.
                 }
+                layoutDirty = true;
+            }
+            if (IsPlushieTrack != isPlushie) {
+                IsPlushieTrack = isPlushie;
+                layoutDirty = true;
+            }
+            if (layoutDirty) {
+                this.RaisePropertyChanged(nameof(UsesTrackExpressionPanel));
                 RaiseLeftDockLayoutProperties();
             }
-            if (isDiffSinger) {
+            if (isDiffSinger || isPlushie) {
                 SyncOpenTrackExpressionSuggestions();
             }
-            ApplyDiffSingerPhonemePanelAuto(isDiffSinger);
+            ApplyDiffSingerPhonemePanelAuto(usesDsPhonemePanel);
         }
 
         void SyncOpenTrackExpressionSuggestions() {

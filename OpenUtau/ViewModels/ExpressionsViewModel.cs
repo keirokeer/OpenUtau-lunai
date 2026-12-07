@@ -7,6 +7,7 @@ using System.Reactive.Linq;
 using DynamicData;
 using DynamicData.Binding;
 using OpenUtau.Core;
+using OpenUtau.Core.Format;
 using OpenUtau.Core.Ustx;
 using ReactiveUI;
 using RxVoid = ReactiveUI.Primitives.RxVoid;
@@ -157,7 +158,12 @@ namespace OpenUtau.App.ViewModels {
         public ExpressionsViewModel(UTrack? track = null) {
             selectexpressions = new ObservableCollection<ExpressionBuilder>();
             expressionsSourceProject = new ObservableCollectionExtended<ExpressionBuilder>();
-            expressionsSourceProject.AddRange(DocManager.Inst.Project.expressions.Select(pair => new ExpressionBuilder(pair.Value)));
+            var projectExps = DocManager.Inst.Project.expressions.Select(pair => pair.Value);
+            if (track?.Singer is { Found: true, SingerType: USingerType.Plushie }) {
+                projectExps = projectExps.Where(d =>
+                    d.abbr != Ustx.GEN && d.abbr != Ustx.BRE);
+            }
+            expressionsSourceProject.AddRange(projectExps.Select(d => new ExpressionBuilder(d)));
             expressionsSourceTrack = new ObservableCollectionExtended<ExpressionBuilder>();
             if (track != null) {
                 IsSwitchVisible = true;

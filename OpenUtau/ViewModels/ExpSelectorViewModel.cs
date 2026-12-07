@@ -177,18 +177,18 @@ namespace OpenUtau.App.ViewModels {
             OnSelected(true);
         }
 
-        static bool IsDiffSingerTrack(int trackNo) {
+        static bool UsesRendererFilteredExpressions(int trackNo) {
             var project = DocManager.Inst.Project;
             if (trackNo < 0 || trackNo >= project.tracks.Count) {
                 return false;
             }
             var singer = project.tracks[trackNo].Singer;
-            return singer is { Found: true, SingerType: USingerType.DiffSinger };
+            return singer is { Found: true, SingerType: USingerType.DiffSinger or USingerType.Plushie };
         }
 
         static IEnumerable<UExpressionDescriptor> GetVisibleDescriptors(int trackNo) {
             var project = DocManager.Inst.Project;
-            if (IsDiffSingerTrack(trackNo)) {
+            if (UsesRendererFilteredExpressions(trackNo)) {
                 return project.tracks[trackNo].GetSupportedExps(project);
             }
             return project.expressions.Values;

@@ -91,7 +91,7 @@
     <Border Grid.Row="3" Height="1" Margin="2,6,2,4" Background="{DynamicResource TickLineBrushLow}"
             IsVisible="{Binding IsDiffSingerTrack}"/>
     <ToggleButton Grid.Row="4" Classes="sideToolbarToggle expressionDefaultsPanelToggle" Margin="0" Padding="0"
-                  IsVisible="{Binding IsDiffSingerTrack}"
+                  IsVisible="{Binding UsesTrackExpressionPanel}"
                   IsChecked="{Binding ShowExpressionDefaultsPanel}">
       <ToolTip.Tip>
         <TextBlock Text="{DynamicResource pianoroll.toggle.projectexpressions}" Foreground="{DynamicResource ToolTipForegroundBrush}"/>
