@@ -25,6 +25,21 @@ namespace OpenUtau.App {
             // Must be first: Velopack install/update/uninstall hooks exit inside Run().
             VelopackApp.Build()
                 .SetLogger(new SerilogVelopackLogger())
+                .OnAfterInstallFastCallback(_ => {
+                    if (OperatingSystem.IsWindows()) {
+                        WindowsUstxAssociation.Install();
+                    }
+                })
+                .OnAfterUpdateFastCallback(_ => {
+                    if (OperatingSystem.IsWindows()) {
+                        WindowsUstxAssociation.Install();
+                    }
+                })
+                .OnBeforeUninstallFastCallback(_ => {
+                    if (OperatingSystem.IsWindows()) {
+                        WindowsUstxAssociation.Uninstall();
+                    }
+                })
                 .Run();
 
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -52,6 +67,11 @@ namespace OpenUtau.App {
             Log.Information($"Singers path = {PathManager.Inst.SingersPath}");
             Log.Information($"Cache path = {PathManager.Inst.CachePath}");
             Log.Information($"System encoding = {Encoding.GetEncoding(0)?.WebName ?? "null"}");
+            // Refresh .ustx association for already-installed builds (hooks only run on
+            // install/update/uninstall). Idempotent; no-ops off Windows / under dotnet run.
+            if (OperatingSystem.IsWindows()) {
+                WindowsUstxAssociation.Install();
+            }
             OpenUtau.Core.Util.InstallLayoutCleanup.Run();
             try {
                 Run(args);

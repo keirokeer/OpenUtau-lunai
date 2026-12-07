@@ -87,6 +87,8 @@
     <PackageReference Include="Serilog.Sinks.Debug" Version="3.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <!-- Registry APIs for .ustx association; inbox on net*-windows, package elsewhere. -->
+    <PackageReference Include="Microsoft.Win32.Registry" Version="5.0.0" Condition="!$(TargetFramework.Contains('-windows'))" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\OpenUtau.Core\OpenUtau.Core.csproj" />
