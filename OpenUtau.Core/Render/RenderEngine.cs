@@ -506,11 +506,14 @@ namespace OpenUtau.Core.Render {
                     PhraseWaveformCache.ClearRendering(phrase.hash);
                     throw;
                 }
-                // Progressive waveform: coalesced to a ~10 Hz repaint rate.
+                // Progressive waveform: coalesced; skip heavier UI while playing.
                 WaveformRefresh.Request();
-                DocManager.Inst.ExecuteCmd(new PhraseRenderedNotification(request.part, phrase, result, request.trackNo));
+                bool playing = PlaybackManager.Inst != null && PlaybackManager.Inst.PlayingMaster;
+                if (!playing) {
+                    DocManager.Inst.ExecuteCmd(new PhraseRenderedNotification(request.part, phrase, result, request.trackNo));
+                }
                 DocManager.Inst.ExecuteCmd(new PhraseRenderStateNotification(request.part, phrase, true));
-                if (!realCurvesPublished) {
+                if (!playing && !realCurvesPublished) {
                     PublishRealCurveUpdates(request.part, phrase);
                 }
                 if (Interlocked.Increment(ref request.completedPhrases) == request.phrases.Length) {

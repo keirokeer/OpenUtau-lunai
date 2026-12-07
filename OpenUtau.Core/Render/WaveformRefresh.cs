@@ -8,9 +8,13 @@ namespace OpenUtau.Core.Render {
     /// a single pump task posts at most one <see cref="WaveformReadyNotification"/>
     /// per throttle window, so a 200-phrase pass repaints at ~10 Hz instead of
     /// allocating one task per phrase and posting 200 repaints.
+    ///
+    /// While master playback is active the throttle stretches so phrase start/finish
+    /// storms do not force piano-roll rebuilds that underrun the audio device.
     /// </summary>
     public static class WaveformRefresh {
         const int ThrottleMs = 100;
+        const int PlaybackThrottleMs = 500;
 
         static readonly object Lock = new object();
         static Task pump = null;
@@ -31,12 +35,22 @@ namespace OpenUtau.Core.Render {
             start?.Start(TaskScheduler.Default);
         }
 
+        /// <summary>Flush a deferred refresh after playback stops.</summary>
+        public static void Flush() {
+            Request();
+        }
+
+        static int CurrentThrottleMs =>
+            PlaybackManager.Inst != null && PlaybackManager.Inst.PlayingMaster
+                ? PlaybackThrottleMs
+                : ThrottleMs;
+
         static void Pump() {
             while (true) {
                 lock (Lock) {
                     // Post as soon as the throttle window after the last post has
                     // elapsed; requests arriving in the meantime merge into it.
-                    var deadline = Math.Max(lastPost + ThrottleMs, Environment.TickCount);
+                    var deadline = Math.Max(lastPost + CurrentThrottleMs, Environment.TickCount);
                     while (Environment.TickCount < deadline) {
                         Monitor.Wait(Lock, 10);
                     }
