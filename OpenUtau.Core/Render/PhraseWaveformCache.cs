@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace OpenUtau.Core.Render {
     /// <summary>Per-phrase rendered audio used for incremental piano-roll waveform display.</summary>
@@ -63,10 +64,32 @@ namespace OpenUtau.Core.Render {
 
         public static event Action? Changed;
 
+        static int deferredChange;
+
+        static bool SuppressUiNotify =>
+            PlaybackManager.Inst != null && PlaybackManager.Inst.PlayingMaster;
+
+        static void NotifyChanged() {
+            if (SuppressUiNotify) {
+                Interlocked.Exchange(ref deferredChange, 1);
+                return;
+            }
+            Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// Fire any Changed notifications deferred during playback (call on stop).
+        /// </summary>
+        public static void FlushDeferredUi() {
+            if (Interlocked.Exchange(ref deferredChange, 0) != 0) {
+                Changed?.Invoke();
+            }
+        }
+
         public static void Clear() {
             entries.Clear();
             rendering.Clear();
-            Changed?.Invoke();
+            NotifyChanged();
         }
 
         public static bool Remove(ulong phraseHash) {
@@ -86,7 +109,7 @@ namespace OpenUtau.Core.Render {
             IEnumerable<(double startMs, double endMs)> absoluteRanges) {
             string key = phraseHash.ToString();
             if (rendering.ContainsKey(key)) {
-                Changed?.Invoke();
+                NotifyChanged();
                 return;
             }
             var ranges = MergeRanges(absoluteRanges);
@@ -98,7 +121,7 @@ namespace OpenUtau.Core.Render {
                 PhraseHash = phraseHash,
                 Ranges = ranges,
             };
-            Changed?.Invoke();
+            NotifyChanged();
         }
 
         /// <summary>
@@ -120,12 +143,12 @@ namespace OpenUtau.Core.Render {
                 PhraseHash = phraseHash,
                 Ranges = ranges,
             };
-            Changed?.Invoke();
+            NotifyChanged();
         }
 
         public static bool ClearRendering(ulong phraseHash) {
             if (rendering.TryRemove(phraseHash.ToString(), out _)) {
-                Changed?.Invoke();
+                NotifyChanged();
                 return true;
             }
             return false;
@@ -239,7 +262,7 @@ namespace OpenUtau.Core.Render {
                 return false;
             }
             entry.WaveformSamples = display;
-            Changed?.Invoke();
+            NotifyChanged();
             return true;
         }
 
@@ -255,7 +278,7 @@ namespace OpenUtau.Core.Render {
             float[] display = (float[])source.Clone();
             Array.Clear(display, 0, display.Length);
             entry.WaveformSamples = display;
-            Changed?.Invoke();
+            NotifyChanged();
             return true;
         }
 
@@ -305,7 +328,7 @@ namespace OpenUtau.Core.Render {
                 anyChanged = true;
             }
             if (anyChanged) {
-                Changed?.Invoke();
+                NotifyChanged();
             }
         }
 
@@ -329,7 +352,7 @@ namespace OpenUtau.Core.Render {
             bool continuity = false;
             float[]? previousDedicatedWave = null;
 
-            foreach (var pair in entries.ToArray()) {
+            foreach (var pair in entries) {
                 if (pair.Value.TrackNo != trackNo) {
                     continue;
                 }
@@ -378,7 +401,7 @@ namespace OpenUtau.Core.Render {
             };
             bool clearedRendering = rendering.TryRemove(key, out _);
             if (visualChanged || !continuity || clearedRendering) {
-                Changed?.Invoke();
+                NotifyChanged();
                 return true;
             }
             return false;

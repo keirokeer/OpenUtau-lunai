@@ -127,6 +127,9 @@ namespace OpenUtau.Audio {
         }
 
         float[] temp = new float[0];
+        // Reused across callbacks — allocating every buffer caused LOH/GC underruns
+        // when phrases finished rendering during playback.
+        byte[] byteTemp = Array.Empty<byte>();
 
         private unsafe void DataCallback(IntPtr userdata, IntPtr streamPtr, int additionalAmount, int totalAmount) {
             if (additionalAmount <= 0) {
@@ -151,10 +154,15 @@ namespace OpenUtau.Audio {
 
             // Convert float[] to byte[] (SDL expects native float bytes for AudioF32)
             int bytesLen = samples * sizeof(float);
-            var bytes = new byte[bytesLen];
-            Buffer.BlockCopy(temp, 0, bytes, 0, Math.Min(n * sizeof(float), bytesLen));
+            if (byteTemp.Length < bytesLen) {
+                byteTemp = new byte[bytesLen];
+            }
+            Buffer.BlockCopy(temp, 0, byteTemp, 0, Math.Min(n * sizeof(float), bytesLen));
+            if (n * sizeof(float) < bytesLen) {
+                Array.Clear(byteTemp, n * sizeof(float), bytesLen - n * sizeof(float));
+            }
 
-            if (!SDL.PutAudioStreamData(streamPtr, bytes, bytesLen)) {
+            if (!SDL.PutAudioStreamData(streamPtr, byteTemp, bytesLen)) {
                 Log.Warning($"Failed to put SDL audio stream data: {SDL.GetError()}");
             }
 

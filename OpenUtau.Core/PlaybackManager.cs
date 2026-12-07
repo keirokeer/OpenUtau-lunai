@@ -440,6 +440,8 @@ namespace OpenUtau.Core {
             metronomeEngine.Stop();
             loopEndTick = -1;
             playheadHoldMs = null;
+            PhraseWaveformCache.FlushDeferredUi();
+            WaveformRefresh.Flush();
             // A pass deferred while playback was paused has nothing to protect any more.
             RunDeferredPreRender();
         }
@@ -458,6 +460,8 @@ namespace OpenUtau.Core {
             PlayingMaster = false;
             metronomeEngine.Stop();
             loopEndTick = -1;
+            PhraseWaveformCache.FlushDeferredUi();
+            WaveformRefresh.Flush();
             // "Do nothing": the pause position becomes the next session start.
             // LockStartTime 1/2 keep the original playbackStartTick for jump-back.
             if (Preferences.Default.LockStartTime == 0) {
@@ -848,6 +852,8 @@ namespace OpenUtau.Core {
                     metronomeEngine.Stop();
                     loopEndTick = -1;
                     playheadHoldMs = null;
+                    PhraseWaveformCache.FlushDeferredUi();
+                    WaveformRefresh.Flush();
                 } else {
                     StopPlayback();
                 }

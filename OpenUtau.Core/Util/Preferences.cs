@@ -248,7 +248,8 @@ namespace OpenUtau.Core.Util {
                         .Where(s => !string.IsNullOrWhiteSpace(s))
                         .ToList()
                         ?? new List<string>();
-                    MigrateLegacyPreferences(json);                } else {
+                    MigrateLegacyPreferences(json);
+                } else {
                     Reset();
                 }
             } catch (Exception e) {
@@ -426,7 +427,7 @@ namespace OpenUtau.Core.Util {
             /// (<c>loadpitchfromsource</c>), independent of the track singer.
             /// </summary>
             public string DiffSingerPitchSourceSingerId = string.Empty;
-            public bool SkipRenderingMutedTracks = false;
+            public bool SkipRenderingMutedTracks = true;
             public string Language = string.Empty;
             public string? SortingOrder = null;
             public List<string> RecentFiles = new List<string>();
