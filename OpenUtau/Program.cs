@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
@@ -23,15 +24,13 @@ namespace OpenUtau.App {
         [STAThread]
         public static void Main(string[] args) {
             // Must be first: Velopack install/update/uninstall hooks exit inside Run().
-            // FastCallback hooks are Windows-only (CA1416); no-ops elsewhere if registered,
-            // but the API itself is [SupportedOSPlatform("windows")].
+            // FastCallback + association APIs are Windows-only (CA1416); lambdas are not
+            // covered by an outer IsWindows() guard, so registration lives in a
+            // [SupportedOSPlatform("windows")] helper.
             var velopack = VelopackApp.Build()
                 .SetLogger(new SerilogVelopackLogger());
             if (OperatingSystem.IsWindows()) {
-                velopack = velopack
-                    .OnAfterInstallFastCallback(_ => WindowsUstxAssociation.Install())
-                    .OnAfterUpdateFastCallback(_ => WindowsUstxAssociation.Install())
-                    .OnBeforeUninstallFastCallback(_ => WindowsUstxAssociation.Uninstall());
+                velopack = WithWindowsUstxAssociationHooks(velopack);
             }
             velopack.Run();
 
@@ -79,6 +78,14 @@ namespace OpenUtau.App {
                 }
             }
             Log.Information($"Exited.");
+        }
+
+        [SupportedOSPlatform("windows")]
+        static VelopackApp WithWindowsUstxAssociationHooks(VelopackApp app) {
+            return app
+                .OnAfterInstallFastCallback(_ => WindowsUstxAssociation.Install())
+                .OnAfterUpdateFastCallback(_ => WindowsUstxAssociation.Install())
+                .OnBeforeUninstallFastCallback(_ => WindowsUstxAssociation.Uninstall());
         }
 
         // Avalonia configuration, don't remove; also used by visual designer.
