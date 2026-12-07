@@ -23,24 +23,17 @@ namespace OpenUtau.App {
         [STAThread]
         public static void Main(string[] args) {
             // Must be first: Velopack install/update/uninstall hooks exit inside Run().
-            VelopackApp.Build()
-                .SetLogger(new SerilogVelopackLogger())
-                .OnAfterInstallFastCallback(_ => {
-                    if (OperatingSystem.IsWindows()) {
-                        WindowsUstxAssociation.Install();
-                    }
-                })
-                .OnAfterUpdateFastCallback(_ => {
-                    if (OperatingSystem.IsWindows()) {
-                        WindowsUstxAssociation.Install();
-                    }
-                })
-                .OnBeforeUninstallFastCallback(_ => {
-                    if (OperatingSystem.IsWindows()) {
-                        WindowsUstxAssociation.Uninstall();
-                    }
-                })
-                .Run();
+            // FastCallback hooks are Windows-only (CA1416); no-ops elsewhere if registered,
+            // but the API itself is [SupportedOSPlatform("windows")].
+            var velopack = VelopackApp.Build()
+                .SetLogger(new SerilogVelopackLogger());
+            if (OperatingSystem.IsWindows()) {
+                velopack = velopack
+                    .OnAfterInstallFastCallback(_ => WindowsUstxAssociation.Install())
+                    .OnAfterUpdateFastCallback(_ => WindowsUstxAssociation.Install())
+                    .OnBeforeUninstallFastCallback(_ => WindowsUstxAssociation.Uninstall());
+            }
+            velopack.Run();
 
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             InitLogging();
