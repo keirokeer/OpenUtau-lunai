@@ -291,7 +291,11 @@ namespace OpenUtau.Core.Render {
                     if (newCancellation.Token.IsCancellationRequested) {
                         return;
                     }
-                    RenderRequests(PrepareRequests(), newCancellation, false, planner);
+                    var requests = FilterPreRenderRequests(PrepareRequests());
+                    if (requests.Length == 0) {
+                        return;
+                    }
+                    RenderRequests(requests, newCancellation, false, planner);
                 } catch (Exception e) {
                     if (!newCancellation.IsCancellationRequested) {
                         Log.Error(e, "Failed to pre-render.");
@@ -304,6 +308,49 @@ namespace OpenUtau.Core.Render {
                     }
                 }
             });
+        }
+
+        /// <summary>
+        /// Drop phrases whose renderer family is not enabled for background pre-render.
+        /// Playback still renders every phrase; Plushie local retake runs only then
+        /// (and on any later Play) when PreRenderPlushie is off.
+        /// </summary>
+        static RenderPartRequest[] FilterPreRenderRequests(RenderPartRequest[] requests) {
+            if (requests == null || requests.Length == 0) {
+                return Array.Empty<RenderPartRequest>();
+            }
+            var kept = new List<RenderPartRequest>(requests.Length);
+            foreach (var req in requests) {
+                if (req?.phrases == null || req.phrases.Length == 0) {
+                    continue;
+                }
+                var phrases = req.phrases
+                    .Where(p => Preferences.ShouldPreRenderRenderer(p.renderer?.ToString() ?? ""))
+                    .ToArray();
+                if (phrases.Length == 0) {
+                    continue;
+                }
+                // Keep layout arrays aligned with the filtered phrase list.
+                var offsets = new double[phrases.Length];
+                var lengths = new double[phrases.Length];
+                for (int i = 0, j = 0; i < req.phrases.Length; i++) {
+                    if (!Preferences.ShouldPreRenderRenderer(req.phrases[i].renderer?.ToString() ?? "")) {
+                        continue;
+                    }
+                    if (req.phraseOffsetMs != null && i < req.phraseOffsetMs.Length) {
+                        offsets[j] = req.phraseOffsetMs[i];
+                    }
+                    if (req.phraseEstimatedLengthMs != null && i < req.phraseEstimatedLengthMs.Length) {
+                        lengths[j] = req.phraseEstimatedLengthMs[i];
+                    }
+                    j++;
+                }
+                req.phrases = phrases;
+                req.phraseOffsetMs = offsets;
+                req.phraseEstimatedLengthMs = lengths;
+                kept.Add(req);
+            }
+            return kept.ToArray();
         }
 
         private RenderPartRequest[] PrepareRequests() {

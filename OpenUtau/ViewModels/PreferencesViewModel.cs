@@ -137,8 +137,13 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool PenPlusDefault { get; set; }
         [Reactive] public partial bool RenderStatusInTrackBar { get; set; }
 
-        // Render
-        [Reactive] public partial bool PreRender { get; set; }
+        // Render (per-engine pre-render; no master toggle)
+        [Reactive] public partial bool PreRenderPlushie { get; set; }
+        [Reactive] public partial bool PreRenderClassic { get; set; }
+        [Reactive] public partial bool PreRenderDiffSinger { get; set; }
+        [Reactive] public partial bool PreRenderEnunu { get; set; }
+        [Reactive] public partial bool PreRenderVogen { get; set; }
+        [Reactive] public partial bool PreRenderVoicevox { get; set; }
         [Reactive] public partial int NumRenderThreads { get; set; }
         public int LogicalCoreCount {
             get => Environment.ProcessorCount;
@@ -603,7 +608,12 @@ namespace OpenUtau.App.ViewModels {
             SortingOrder = Preferences.Default.SortingOrder == null ? Language
                 : string.IsNullOrEmpty(Preferences.Default.SortingOrder) ? CultureInfo.InvariantCulture
                 : CultureInfo.GetCultureInfo(Preferences.Default.SortingOrder);
-            PreRender = Preferences.Default.PreRender;
+            PreRenderPlushie = Preferences.Default.PreRenderPlushie;
+            PreRenderClassic = Preferences.Default.PreRenderClassic;
+            PreRenderDiffSinger = Preferences.Default.PreRenderDiffSinger;
+            PreRenderEnunu = Preferences.Default.PreRenderEnunu;
+            PreRenderVogen = Preferences.Default.PreRenderVogen;
+            PreRenderVoicevox = Preferences.Default.PreRenderVoicevox;
             DefaultRendererOptions = Renderers.getRendererOptions();
             DefaultRenderer = String.IsNullOrEmpty(Preferences.Default.DefaultRenderer) ?
                DefaultRendererOptions[0] : Preferences.Default.DefaultRenderer;
@@ -853,12 +863,30 @@ namespace OpenUtau.App.ViewModels {
                     Preferences.Default.LoadDeepFolderSinger = loadDeepFolders;
                     Preferences.Save();
                 });
-            this.WhenAnyValue(vm => vm.PreRender)
+            void SavePreRenderEngine(Action apply) {
+                apply();
+                Preferences.SyncLegacyPreRenderFlag();
+                Preferences.Save();
+                DocManager.Inst.ExecuteCmd(new PreRenderNotification());
+            }
+            this.WhenAnyValue(vm => vm.PreRenderPlushie)
                 .Skip(1)
-                .Subscribe(preRender => {
-                    Preferences.Default.PreRender = preRender;
-                    Preferences.Save();
-                });
+                .Subscribe(v => SavePreRenderEngine(() => Preferences.Default.PreRenderPlushie = v));
+            this.WhenAnyValue(vm => vm.PreRenderClassic)
+                .Skip(1)
+                .Subscribe(v => SavePreRenderEngine(() => Preferences.Default.PreRenderClassic = v));
+            this.WhenAnyValue(vm => vm.PreRenderDiffSinger)
+                .Skip(1)
+                .Subscribe(v => SavePreRenderEngine(() => Preferences.Default.PreRenderDiffSinger = v));
+            this.WhenAnyValue(vm => vm.PreRenderEnunu)
+                .Skip(1)
+                .Subscribe(v => SavePreRenderEngine(() => Preferences.Default.PreRenderEnunu = v));
+            this.WhenAnyValue(vm => vm.PreRenderVogen)
+                .Skip(1)
+                .Subscribe(v => SavePreRenderEngine(() => Preferences.Default.PreRenderVogen = v));
+            this.WhenAnyValue(vm => vm.PreRenderVoicevox)
+                .Skip(1)
+                .Subscribe(v => SavePreRenderEngine(() => Preferences.Default.PreRenderVoicevox = v));
             this.WhenAnyValue(vm => vm.Language)
                 .Skip(1)
                 .ObserveOn(AvaloniaUiScheduler.Instance)

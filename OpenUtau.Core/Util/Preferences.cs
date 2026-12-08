@@ -34,6 +34,92 @@ namespace OpenUtau.Core.Util {
             }
         }
 
+        /// <summary>
+        /// True when at least one engine family is enabled for background pre-render.
+        /// </summary>
+        public static bool IsAnyPreRenderEngineEnabled() {
+            if (Default == null) {
+                return false;
+            }
+            return Default.PreRenderPlushie
+                || Default.PreRenderClassic
+                || Default.PreRenderDiffSinger
+                || Default.PreRenderEnunu
+                || Default.PreRenderVogen
+                || Default.PreRenderVoicevox;
+        }
+
+        /// <summary>
+        /// True when background pre-render should run for this renderer id.
+        /// </summary>
+        public static bool ShouldPreRenderRenderer(string rendererId) {
+            if (Default == null || string.IsNullOrEmpty(rendererId)) {
+                return false;
+            }
+            if (rendererId.StartsWith("PLUSHIE", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(rendererId, Renderers.PLUSHIE, StringComparison.OrdinalIgnoreCase)) {
+                return Default.PreRenderPlushie;
+            }
+            if (rendererId.StartsWith("WORLDLINE", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(rendererId, Renderers.CLASSIC, StringComparison.OrdinalIgnoreCase)) {
+                return Default.PreRenderClassic;
+            }
+            if (string.Equals(rendererId, Renderers.DIFFSINGER, StringComparison.OrdinalIgnoreCase)) {
+                return Default.PreRenderDiffSinger;
+            }
+            if (string.Equals(rendererId, Renderers.ENUNU, StringComparison.OrdinalIgnoreCase)) {
+                return Default.PreRenderEnunu;
+            }
+            if (string.Equals(rendererId, Renderers.VOGEN, StringComparison.OrdinalIgnoreCase)) {
+                return Default.PreRenderVogen;
+            }
+            if (string.Equals(rendererId, Renderers.VOICEVOX, StringComparison.OrdinalIgnoreCase)) {
+                return Default.PreRenderVoicevox;
+            }
+            return false;
+        }
+
+        /// <summary>Keep legacy <see cref="SerializablePreferences.PreRender"/> in sync for tests/tools.</summary>
+        public static void SyncLegacyPreRenderFlag() {
+            if (Default == null) {
+                return;
+            }
+            Default.PreRender = IsAnyPreRenderEngineEnabled();
+        }
+
+        static void MigratePreRenderEngineFamilies(bool existed) {
+            if (Default == null || Default.PreRenderPerEngineMigrated) {
+                if (Default != null) {
+                    Default.PreRenderEngineFamiliesMigrated = true;
+                }
+                return;
+            }
+            if (existed) {
+                // Upgrade: old master PreRender ON → every engine on; OFF → every engine off.
+                ApplyPreRenderToAllEngines(Default.PreRender);
+            } else {
+                // New install: all engines off (field defaults); keep legacy flag in sync.
+                ApplyPreRenderToAllEngines(false);
+            }
+            SyncLegacyPreRenderFlag();
+            Default.PreRenderPerEngineMigrated = true;
+            Default.PreRenderEngineFamiliesMigrated = true;
+            try {
+                Save();
+            } catch {
+                // Prefs path may be unavailable during early init.
+            }
+        }
+
+        static void ApplyPreRenderToAllEngines(bool enabled) {
+            Default.PreRenderPlushie = enabled;
+            Default.PreRenderClassic = enabled;
+            Default.PreRenderDiffSinger = enabled;
+            Default.PreRenderEnunu = enabled;
+            Default.PreRenderVogen = enabled;
+            Default.PreRenderVoicevox = enabled;
+        }
+
         public static void Save() {
             EnsureOverlayScrollbars();
             ClampVoiceColorCurveMax();
@@ -90,6 +176,11 @@ namespace OpenUtau.Core.Util {
                 Log.Error(e, "failed to load prefs-default.json");
             }
             EnsureOverlayScrollbars();
+            if (Default != null) {
+                Default.PreRenderEngineFamiliesMigrated = true;
+                Default.PreRenderPerEngineMigrated = true;
+                SyncLegacyPreRenderFlag();
+            }
             Save();
         }
 
@@ -249,12 +340,15 @@ namespace OpenUtau.Core.Util {
                         .ToList()
                         ?? new List<string>();
                     MigrateLegacyPreferences(json);
+                    MigratePreRenderEngineFamilies(existed: true);
                 } else {
                     Reset();
+                    MigratePreRenderEngineFamilies(existed: false);
                 }
             } catch (Exception e) {
                 Log.Error(e, "Failed to load prefs.");
                 Default = new SerializablePreferences();
+                MigratePreRenderEngineFamilies(existed: false);
             }
             EnsureMissingDefaultShortcuts();
             EnsureOverlayScrollbars();
@@ -361,7 +455,21 @@ namespace OpenUtau.Core.Util {
             public bool TintPianoRollBackgroundWithTrackColor = false;
             public string DefaultTrackColor = "Blue";
             public bool ClearCacheOnQuit = false;
+            /// <summary>Legacy master flag; kept in sync with per-engine checkboxes.</summary>
             public bool PreRender = false;
+            /// <summary>Legacy one-shot flag (superseded by <see cref="PreRenderPerEngineMigrated"/>).</summary>
+            public bool PreRenderEngineFamiliesMigrated = false;
+            /// <summary>
+            /// One-shot: map old master PreRender on/off onto per-engine checkboxes.
+            /// Existing prefs: ON→all engines on, OFF→all off. New installs: all off.
+            /// </summary>
+            public bool PreRenderPerEngineMigrated = false;
+            public bool PreRenderPlushie = false;
+            public bool PreRenderClassic = false;
+            public bool PreRenderDiffSinger = false;
+            public bool PreRenderEnunu = false;
+            public bool PreRenderVogen = false;
+            public bool PreRenderVoicevox = false;
             public bool UseModernPlayhead = true;
             public int NumRenderThreads = 2;
             public string DefaultRenderer = string.Empty;

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -199,6 +200,22 @@ namespace OpenUtau.App.Views {
             }
 
             ((PreferencesViewModel)DataContext!).SetWinePath(winePath);
+        }
+
+        /// <summary>
+        /// Whole engine pill toggles; CheckBox keeps its own click (skip when source is the box).
+        /// </summary>
+        void OnPreRenderEnginePillTapped(object? sender, TappedEventArgs e) {
+            if (sender is not Border border) {
+                return;
+            }
+            if ((e.Source as Visual)?.FindAncestorOfType<CheckBox>(includeSelf: true) != null) {
+                return;
+            }
+            var cb = border.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault();
+            if (cb != null) {
+                cb.IsChecked = !(cb.IsChecked ?? false);
+            }
         }
     }
 }

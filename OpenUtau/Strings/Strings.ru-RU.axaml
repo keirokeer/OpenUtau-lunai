@@ -723,6 +723,14 @@ OpenUtau стремится стать средой редактирования
   <system:String x:Key="prefs.rendering.onnxrunner">Устройство для рендеринга</system:String>
   <system:String x:Key="prefs.rendering.phasecomp">Фазовая компенсация</system:String>
   <system:String x:Key="prefs.rendering.prerender">Пре-рендер</system:String>
+  <system:String x:Key="prefs.rendering.prerender.engines">Пре-рендер</system:String>
+  <system:String x:Key="prefs.rendering.prerender.engines.hint">Отметьте движки для фона после правок. Play рендерит все треки.</system:String>
+  <system:String x:Key="prefs.rendering.prerender.plushie">Plushie</system:String>
+  <system:String x:Key="prefs.rendering.prerender.classic">Classic / Worldline</system:String>
+  <system:String x:Key="prefs.rendering.prerender.diffsinger">DiffSinger</system:String>
+  <system:String x:Key="prefs.rendering.prerender.enunu">Enunu</system:String>
+  <system:String x:Key="prefs.rendering.prerender.vogen">Vogen</system:String>
+  <system:String x:Key="prefs.rendering.prerender.voicevox">VOICEVOX</system:String>
   <system:String x:Key="prefs.rendering.resampler">Ресамплер</system:String>
   <system:String x:Key="prefs.rendering.resampler.morewarn">Предупреждение: moresampler поддерживается не полностью. Он может работать медленно и вызвать высокую нагрузку на процессор. Если вы все же хотите его использовать, пожалуйста:
   1. Для параметра &quot;resampler-compatibility&quot; установите значение &quot;on&quot; в moreconfig.txt.

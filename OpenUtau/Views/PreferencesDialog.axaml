@@ -83,6 +83,18 @@
     <Style Selector="ListBox.prefsDrawer ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="CornerRadius" Value="6"/>
     </Style>
+    <!-- Compact engine pills (Singer Hub row surface + menu-like rounding).
+         Labels stay outside CheckBox: global CheckBox template is fixed 20×20 (no content room). -->
+    <Style Selector="Border.preRenderEnginePill">
+      <Setter Property="Background" Value="{DynamicResource WorkspaceElevatedSurfaceBrush}"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="Margin" Value="2"/>
+      <Setter Property="MinHeight" Value="32"/>
+    </Style>
+    <Style Selector="Border.preRenderEnginePill:pointerover">
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltHighBrushPointerOver}"/>
+    </Style>
   </Window.Styles>
 
   <!-- Left column wide enough for inset pills; both scroll lanes keep edge gaps. -->
@@ -348,10 +360,54 @@
 
         <!-- Rendering -->
         <StackPanel>
-          <Grid>
-            <TextBlock Text="{DynamicResource prefs.rendering.prerender}" HorizontalAlignment="Left"/>
-            <ToggleSwitch IsChecked="{Binding PreRender}"/>
-          </Grid>
+          <TextBlock Text="{DynamicResource prefs.rendering.prerender}"
+                     Margin="0,0,0,2" FontWeight="SemiBold"/>
+          <TextBlock Text="{DynamicResource prefs.rendering.prerender.engines.hint}"
+                     TextWrapping="Wrap" FontSize="11" Opacity="0.75" Margin="0,0,0,6"/>
+          <UniformGrid Columns="2" Margin="0,0,0,6">
+            <Border Classes="preRenderEnginePill" Cursor="Hand" Tapped="OnPreRenderEnginePillTapped">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox IsChecked="{Binding PreRenderClassic}" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource prefs.rendering.prerender.classic}" VerticalAlignment="Center"
+                           IsHitTestVisible="False"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="preRenderEnginePill" Cursor="Hand" Tapped="OnPreRenderEnginePillTapped">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox IsChecked="{Binding PreRenderDiffSinger}" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource prefs.rendering.prerender.diffsinger}" VerticalAlignment="Center"
+                           IsHitTestVisible="False"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="preRenderEnginePill" Cursor="Hand" Tapped="OnPreRenderEnginePillTapped">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox IsChecked="{Binding PreRenderEnunu}" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource prefs.rendering.prerender.enunu}" VerticalAlignment="Center"
+                           IsHitTestVisible="False"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="preRenderEnginePill" Cursor="Hand" Tapped="OnPreRenderEnginePillTapped">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox IsChecked="{Binding PreRenderVogen}" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource prefs.rendering.prerender.vogen}" VerticalAlignment="Center"
+                           IsHitTestVisible="False"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="preRenderEnginePill" Cursor="Hand" Tapped="OnPreRenderEnginePillTapped">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox IsChecked="{Binding PreRenderVoicevox}" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource prefs.rendering.prerender.voicevox}" VerticalAlignment="Center"
+                           IsHitTestVisible="False"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="preRenderEnginePill" Cursor="Hand" Tapped="OnPreRenderEnginePillTapped">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox IsChecked="{Binding PreRenderPlushie}" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource prefs.rendering.prerender.plushie}" VerticalAlignment="Center"
+                           IsHitTestVisible="False"/>
+              </StackPanel>
+            </Border>
+          </UniformGrid>
           <Grid ColumnDefinitions="Auto,8,16,8,*">
             <TextBlock Grid.Column="0" Text="{DynamicResource prefs.rendering.threads.numthreads}"/>
             <TextBlock Grid.Column="2">

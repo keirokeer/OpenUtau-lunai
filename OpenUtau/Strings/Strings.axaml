@@ -883,6 +883,14 @@ Warning: this option removes custom presets.</system:String>
   <system:String x:Key="prefs.rendering.onnxrunner">Machine Learning Runner</system:String>
   <system:String x:Key="prefs.rendering.phasecomp">Phase Compensation</system:String>
   <system:String x:Key="prefs.rendering.prerender">Pre-render</system:String>
+  <system:String x:Key="prefs.rendering.prerender.engines">Pre-render</system:String>
+  <system:String x:Key="prefs.rendering.prerender.engines.hint">Choose which engines pre-render after edits. Play still renders every track.</system:String>
+  <system:String x:Key="prefs.rendering.prerender.plushie">Plushie</system:String>
+  <system:String x:Key="prefs.rendering.prerender.classic">Classic / Worldline</system:String>
+  <system:String x:Key="prefs.rendering.prerender.diffsinger">DiffSinger</system:String>
+  <system:String x:Key="prefs.rendering.prerender.enunu">Enunu</system:String>
+  <system:String x:Key="prefs.rendering.prerender.vogen">Vogen</system:String>
+  <system:String x:Key="prefs.rendering.prerender.voicevox">VOICEVOX</system:String>
   <system:String x:Key="prefs.rendering.resampler">Resampler</system:String>
   <system:String x:Key="prefs.rendering.resampler.morewarn">Warning: moresampler is not fully supported. It may be slow and cause high CPU usage. If you insist, please:
   1. Set "resampler-compatibility" to "on" in moreconfig.txt.

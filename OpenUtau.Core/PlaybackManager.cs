@@ -790,7 +790,7 @@ namespace OpenUtau.Core {
                 }
                 preRenderDeferred = false;
             }
-            if (Preferences.Default.PreRender) {
+            if (Preferences.IsAnyPreRenderEngineEnabled()) {
                 SchedulePreRender();
             }
         }
@@ -915,11 +915,11 @@ namespace OpenUtau.Core {
                 }
             }
             if (cmd is LoadProjectNotification) {
-                if (Util.Preferences.Default.PreRender) {
+                if (Util.Preferences.IsAnyPreRenderEngineEnabled()) {
                     SchedulePreRender();
                 }
             } else if (cmd is PreRenderNotification pre) {
-                if (!(pre.force || Util.Preferences.Default.PreRender)) {
+                if (!(pre.force || Util.Preferences.IsAnyPreRenderEngineEnabled())) {
                     return;
                 }
                 if (pre.force) {

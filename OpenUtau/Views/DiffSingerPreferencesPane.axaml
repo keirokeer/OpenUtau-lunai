@@ -72,7 +72,7 @@
           <StackPanel Classes="diffSingerSectionContent">
             <Grid Classes="prefRow" ColumnDefinitions="*,Auto">
               <TextBlock Text="{DynamicResource prefs.rendering.prerender}"/>
-              <ToggleSwitch IsChecked="{Binding PreRender}"/>
+              <ToggleSwitch IsChecked="{Binding PreRenderDiffSinger}"/>
             </Grid>
             <Grid Classes="prefRow" ColumnDefinitions="*,Auto">
               <TextBlock Text="{DynamicResource prefs.rendering.skipmuted}"/>
