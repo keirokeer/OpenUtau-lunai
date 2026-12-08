@@ -40,8 +40,10 @@ namespace OpenUtau.App.Controls {
             }
             var vm = (ExpSelectorViewModel)DataContext!;
             vm.OnSelected(true);
-            // Must open on the control the menu is attached to (this UserControl).
-            ExpPickerMenu?.Open(this);
+            // Pre-ad0e964: only the left ~20px chevron opened the list; the name selected the slot.
+            if (point.Position.X <= 20) {
+                ExpPickerMenu?.Open(this);
+            }
             e.Handled = true;
         }
 
