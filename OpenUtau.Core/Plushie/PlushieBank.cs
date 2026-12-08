@@ -6,16 +6,6 @@ using System.Text.Json;
 namespace OpenUtau.Core.Plushie {
     public sealed class PlushiePhonemePrototype {
         public string Phoneme { get; init; }
-        /// <summary>Row-major Sp[frame * bins + bin]; Frames==1 is a flat steady prototype.</summary>
-        public double[] Sp { get; init; }
-        public double[] Ap { get; init; }
-        /// <summary>Optional harmonic envelope for HN-TRUE (same layout as Sp).</summary>
-        public double[] HarmonicSp { get; init; }
-        /// <summary>ln-mel [frame * melBins + bin] for mel-native banks.</summary>
-        public double[] Mel { get; init; }
-        public int Frames { get; init; } = 1;
-        public int SpBins => Sp == null || Frames < 1 ? 0 : Sp.Length / Frames;
-        public int MelBins => Mel == null || Frames < 1 ? 0 : Mel.Length / Frames;
         public double BaseF0Hz { get; init; }
         /// <summary>vowel | nasal | liquid | semivowel | fricative | affricate | stop | silence</summary>
         public string Type { get; init; } = "vowel";
@@ -37,6 +27,122 @@ namespace OpenUtau.Core.Plushie {
         public string UnitWavPath { get; set; }
         public double UnitStartSec { get; set; }
         public double UnitDurSec { get; set; }
+
+        string spPath;
+        string apPath;
+        string melPath;
+        string harmPath;
+        double[] sp;
+        double[] ap;
+        double[] harmonicSp;
+        double[] mel;
+        int frames;
+        int framesHint = 1;
+        int spBinsHint;
+        int melBinsHint;
+        readonly object loadLock = new object();
+
+        /// <summary>Row-major Sp[frame * bins + bin]; Frames==1 is a flat steady prototype.</summary>
+        public double[] Sp {
+            get { EnsureLoaded(); return sp; }
+            init { sp = value; }
+        }
+        public double[] Ap {
+            get { EnsureLoaded(); return ap; }
+            init { ap = value; }
+        }
+        /// <summary>Optional harmonic envelope for HN-TRUE (same layout as Sp).</summary>
+        public double[] HarmonicSp {
+            get { EnsureLoaded(); return harmonicSp; }
+            init { harmonicSp = value; }
+        }
+        /// <summary>ln-mel [frame * melBins + bin] for mel-native banks.</summary>
+        public double[] Mel {
+            get { EnsureLoaded(); return mel; }
+            init { mel = value; }
+        }
+        public int Frames {
+            get => frames > 0 ? frames : framesHint;
+            init {
+                frames = value;
+                framesHint = Math.Max(1, value);
+            }
+        }
+        public int SpBins {
+            get {
+                if (sp != null) {
+                    int f = Frames;
+                    return f < 1 ? 0 : sp.Length / f;
+                }
+                return spBinsHint;
+            }
+        }
+        public int MelBins {
+            get {
+                if (mel != null) {
+                    int f = Frames;
+                    return f < 1 ? 0 : mel.Length / f;
+                }
+                return melBinsHint;
+            }
+        }
+
+        /// <summary>Lazy stub: matrices read from disk on first Sp/Ap/Mel access.</summary>
+        public static PlushiePhonemePrototype FromFiles(
+                string phoneme, string type, bool stretch, double naturalMs, double burstMs,
+                double releaseFrac, bool unvoiced, double baseF0,
+                string spFile, string apFile, string melFile, string harmFile,
+                int framesHint, int spBinsHint, int melBinsHint) {
+            return new PlushiePhonemePrototype {
+                Phoneme = phoneme,
+                Type = type,
+                Stretch = stretch,
+                NaturalDurationMs = naturalMs,
+                BurstDurationMs = burstMs,
+                ReleaseFraction = releaseFrac,
+                Unvoiced = unvoiced,
+                BaseF0Hz = baseF0,
+                spPath = spFile,
+                apPath = apFile,
+                melPath = melFile,
+                harmPath = harmFile,
+                framesHint = Math.Max(1, framesHint),
+                spBinsHint = Math.Max(0, spBinsHint),
+                melBinsHint = Math.Max(0, melBinsHint),
+            };
+        }
+
+        void EnsureLoaded() {
+            if (sp != null || mel != null) {
+                return;
+            }
+            if (string.IsNullOrEmpty(spPath) && string.IsNullOrEmpty(melPath)) {
+                return;
+            }
+            lock (loadLock) {
+                if (sp != null || mel != null) {
+                    return;
+                }
+                int loadedFrames = 0;
+                if (!string.IsNullOrEmpty(spPath) && File.Exists(spPath)
+                        && !string.IsNullOrEmpty(apPath) && File.Exists(apPath)) {
+                    sp = PlushieBank.ReadMatrix(spPath, out loadedFrames, out _);
+                    ap = PlushieBank.ReadMatrix(apPath, out _, out _);
+                }
+                if (!string.IsNullOrEmpty(melPath) && File.Exists(melPath)) {
+                    mel = PlushieBank.ReadMatrix(melPath, out int melFrames, out _);
+                    if (loadedFrames < 1) {
+                        loadedFrames = melFrames;
+                    }
+                }
+                if (!string.IsNullOrEmpty(harmPath) && File.Exists(harmPath)) {
+                    harmonicSp = PlushieBank.ReadMatrix(harmPath, out _, out _);
+                }
+                if (loadedFrames > 0) {
+                    frames = loadedFrames;
+                }
+            }
+        }
     }
 
     public sealed class PlushieTransition {
@@ -177,6 +283,9 @@ namespace OpenUtau.Core.Plushie {
             new Dictionary<string, PlushieTransition>(StringComparer.Ordinal);
         readonly Dictionary<string, Dictionary<string, PlushiePhonemePrototype>> colorPhonemes =
             new Dictionary<string, Dictionary<string, PlushiePhonemePrototype>>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Optional shade residuals: colorId → (A|B → trajectory).</summary>
+        readonly Dictionary<string, Dictionary<string, PlushieTransition>> colorTransitions =
+            new Dictionary<string, Dictionary<string, PlushieTransition>>(StringComparer.OrdinalIgnoreCase);
         readonly List<string> colorIds = new List<string>();
 
         public static PlushieBank Load(string singerLocation) {
@@ -229,13 +338,12 @@ namespace OpenUtau.Core.Plushie {
                 bank.UnitsIndexPath = unitsIdx;
             }
             // Auto-detect mel banks when meta forgot format but mel.bin files exist.
+            // MelBins hint is set at index time — do not touch Mel (would force-load matrices).
             if (!bank.IsMelFormat) {
                 foreach (var p in bank.phonemes.Values) {
-                    if (p?.Mel != null && p.Mel.Length > 0) {
+                    if (p != null && p.MelBins > 0) {
                         bank.FeatureFormat = "mel";
-                        if (p.MelBins > 0) {
-                            bank.MelBins = p.MelBins;
-                        }
+                        bank.MelBins = p.MelBins;
                         break;
                     }
                 }
@@ -288,12 +396,13 @@ namespace OpenUtau.Core.Plushie {
                 }
                 bank.colorPhonemes[id] = dict;
                 bank.colorIds.Add(id);
+                LoadColorTransitions(bank, id, dir);
             }
         }
 
         /// <summary>
-        /// Resolve a phoneme in a vocal-color vowel pack. Non-vowels and missing
-        /// keys return false — caller should keep the standard prototype.
+        /// Resolve a phoneme in a vocal-color pack (vowels + shade consonants).
+        /// Missing keys return false — caller keeps the standard prototype.
         /// </summary>
         public bool TryResolveColor(string colorId, string phoneme, out PlushiePhonemePrototype proto) {
             proto = null;
@@ -311,15 +420,7 @@ namespace OpenUtau.Core.Plushie {
                     return false;
                 }
             }
-            if (!TryResolveIn(pack, phoneme, out proto)) {
-                return false;
-            }
-            // Color packs are vowels-only; refuse accidental non-vowel hits.
-            if (proto != null && !string.Equals(proto.Type, "vowel", StringComparison.OrdinalIgnoreCase)) {
-                proto = null;
-                return false;
-            }
-            return proto != null;
+            return TryResolveIn(pack, phoneme, out proto) && proto != null;
         }
 
         /// <summary>Map CLR / subbank suffix to a color pack id (null = standard).</summary>
@@ -446,48 +547,34 @@ namespace OpenUtau.Core.Plushie {
                     if (!hasWorld && !hasMel) {
                         continue;
                     }
-                    double[] sp = null, ap = null, mel = null, harm = null;
-                    int frames = 0, cols = 0;
+                    int frames = 0, spCols = 0, melCols = 0;
                     if (hasWorld) {
-                        sp = ReadMatrix(spPath, out frames, out cols);
-                        ap = ReadMatrix(apPath, out _, out _);
-                        if (sp == null || ap == null || frames < 1) {
+                        if (!PeekMatrixHeader(spPath, out frames, out spCols) || frames < 1) {
                             continue;
                         }
-                        bank.SpBins = cols;
+                        bank.SpBins = spCols;
                     }
                     if (hasMel) {
-                        mel = ReadMatrix(melPath, out int melFrames, out int melCols);
-                        if (mel != null && melFrames > 0) {
+                        if (PeekMatrixHeader(melPath, out int melFrames, out melCols) && melFrames > 0) {
                             if (frames < 1) {
                                 frames = melFrames;
                             }
                             bank.MelBins = melCols;
                             bank.FeatureFormat = "mel";
+                        } else if (!hasWorld) {
+                            continue;
                         }
-                    }
-                    if (File.Exists(harmPath)) {
-                        harm = ReadMatrix(harmPath, out _, out _);
                     }
                     if (frames < 1) {
                         continue;
                     }
-                    double baseF0 = f0Hint;
-                    var proto = new PlushiePhonemePrototype {
-                        Phoneme = phoneme,
-                        Sp = sp,
-                        Ap = ap,
-                        Mel = mel,
-                        HarmonicSp = harm,
-                        Frames = frames,
-                        BaseF0Hz = baseF0,
-                        Type = type,
-                        Stretch = stretch,
-                        NaturalDurationMs = Math.Max(15.0, naturalMs),
-                        BurstDurationMs = Math.Max(10.0, burstMs),
-                        ReleaseFraction = Math.Clamp(releaseFrac, 0, 0.95),
-                        Unvoiced = unvoiced,
-                    };
+                    var proto = PlushiePhonemePrototype.FromFiles(
+                        phoneme, type, stretch,
+                        Math.Max(15.0, naturalMs), Math.Max(10.0, burstMs),
+                        Math.Clamp(releaseFrac, 0, 0.95), unvoiced, f0Hint,
+                        hasWorld ? spPath : null, hasWorld ? apPath : null,
+                        hasMel ? melPath : null, File.Exists(harmPath) ? harmPath : null,
+                        frames, spCols, melCols);
                     loaded.Add(proto);
                     if (string.IsNullOrEmpty(suffix) || id == defaultVariant || primary == null) {
                         primary = proto;
@@ -507,25 +594,15 @@ namespace OpenUtau.Core.Plushie {
                             continue;
                         }
                     }
-                    var sp = ReadMatrix(spPath, out int frames, out int cols);
-                    var ap = ReadMatrix(apPath, out _, out _);
-                    if (sp == null || ap == null) {
+                    if (!PeekMatrixHeader(spPath, out int frames, out int cols) || frames < 1) {
                         continue;
                     }
                     bank.SpBins = cols;
-                    primary = new PlushiePhonemePrototype {
-                        Phoneme = phoneme,
-                        Sp = sp,
-                        Ap = ap,
-                        Frames = frames,
-                        BaseF0Hz = 220,
-                        Type = type,
-                        Stretch = stretch,
-                        NaturalDurationMs = Math.Max(15.0, naturalMs),
-                        BurstDurationMs = Math.Max(10.0, burstMs),
-                        ReleaseFraction = Math.Clamp(releaseFrac, 0, 0.95),
-                        Unvoiced = unvoiced,
-                    };
+                    primary = PlushiePhonemePrototype.FromFiles(
+                        phoneme, type, stretch,
+                        Math.Max(15.0, naturalMs), Math.Max(10.0, burstMs),
+                        Math.Clamp(releaseFrac, 0, 0.95), unvoiced, 220,
+                        spPath, apPath, null, null, frames, cols, 0);
                     loaded.Add(primary);
                 }
 
@@ -563,25 +640,16 @@ namespace OpenUtau.Core.Plushie {
                 if (!File.Exists(apPath)) {
                     continue;
                 }
-                var sp = ReadMatrix(spPath, out int frames, out int cols);
-                var ap = ReadMatrix(apPath, out _, out _);
-                if (sp == null || ap == null) {
+                if (!PeekMatrixHeader(spPath, out int frames, out int cols) || frames < 1) {
                     continue;
                 }
                 bank.SpBins = cols;
                 string type = InferType(phoneme);
-                var proto = new PlushiePhonemePrototype {
-                    Phoneme = phoneme,
-                    Sp = sp,
-                    Ap = ap,
-                    Frames = frames,
-                    BaseF0Hz = 220,
-                    Type = type,
-                    Stretch = IsContinuant(type),
-                    NaturalDurationMs = DefaultNaturalMs(type),
-                    BurstDurationMs = DefaultBurstMs(phoneme, type),
-                    Unvoiced = IsUnvoiced(phoneme),
-                };
+                var proto = PlushiePhonemePrototype.FromFiles(
+                    phoneme, type, IsContinuant(type),
+                    DefaultNaturalMs(type), DefaultBurstMs(phoneme, type),
+                    0, IsUnvoiced(phoneme), 220,
+                    spPath, apPath, null, null, frames, cols, 0);
                 proto.Variants = new[] { proto };
                 target[phoneme] = proto;
             }
@@ -616,49 +684,9 @@ namespace OpenUtau.Core.Plushie {
             if (bank.FftSize > 0) {
                 bank.SpBins = bank.FftSize / 2 + 1;
             }
-            if (root.TryGetProperty("pairs", out var pairs) && pairs.ValueKind == JsonValueKind.Array) {
-                foreach (var p in pairs.EnumerateArray()) {
-                    var a = p.GetProperty("a").GetString();
-                    var b = p.GetProperty("b").GetString();
-                    var stem = p.GetProperty("stem").GetString();
-                    var cls = p.TryGetProperty("class", out var c) ? c.GetString() : "";
-                    if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b) || string.IsNullOrEmpty(stem)) {
-                        continue;
-                    }
-                    var spPath = Path.Combine(transDir, stem + ".sp.bin");
-                    var apPath = Path.Combine(transDir, stem + ".ap.bin");
-                    if (!File.Exists(spPath) || !File.Exists(apPath)) {
-                        continue;
-                    }
-                    var key = TransitionKey(a, b);
-                    var traj = PlushieTransition.FromFiles(
-                        key, cls ?? "", bank.TransitionLeftMs, bank.TransitionRightMs, residual,
-                        spPath, apPath, framesHint);
-                    if (p.TryGetProperty("pitch_bands", out var pbs) && pbs.ValueKind == JsonValueKind.Array) {
-                        var bandList = new List<PlushieTransition>();
-                        foreach (var pb in pbs.EnumerateArray()) {
-                            var bstem = pb.TryGetProperty("stem", out var bst) ? bst.GetString() : null;
-                            if (string.IsNullOrEmpty(bstem)) {
-                                continue;
-                            }
-                            var bsp = Path.Combine(transDir, bstem + ".sp.bin");
-                            var bap = Path.Combine(transDir, bstem + ".ap.bin");
-                            if (!File.Exists(bsp) || !File.Exists(bap)) {
-                                continue;
-                            }
-                            double f0c = pb.TryGetProperty("f0_center_hz", out var f0e) ? f0e.GetDouble() : 0;
-                            bandList.Add(PlushieTransition.FromFiles(
-                                key + "|" + (pb.TryGetProperty("id", out var id) ? id.GetString() : bstem),
-                                cls ?? "", bank.TransitionLeftMs, bank.TransitionRightMs, residual,
-                                bsp, bap, framesHint, f0c));
-                        }
-                        if (bandList.Count > 0) {
-                            traj.PitchBands = bandList.ToArray();
-                        }
-                    }
-                    bank.transitions[key] = traj;
-                }
-            }
+            LoadTransitionPairs(
+                bank.transitions, root, transDir,
+                bank.TransitionLeftMs, bank.TransitionRightMs, residual, framesHint);
             var classDir = Path.Combine(transDir, "class");
             if (root.TryGetProperty("classes", out var classes) && classes.ValueKind == JsonValueKind.Array
                 && Directory.Exists(classDir)) {
@@ -680,12 +708,122 @@ namespace OpenUtau.Core.Plushie {
             }
         }
 
+        static void LoadColorTransitions(PlushieBank bank, string colorId, string colorDir) {
+            var transDir = Path.Combine(colorDir, "transitions");
+            var indexPath = Path.Combine(transDir, "index.json");
+            if (!File.Exists(indexPath)) {
+                return;
+            }
+            try {
+                using var doc = JsonDocument.Parse(File.ReadAllText(indexPath));
+                var root = doc.RootElement;
+                bool residual = bank.TransitionsAreResidual;
+                if (root.TryGetProperty("format", out var fmt)) {
+                    var fs = fmt.GetString();
+                    residual = fs != null
+                        && fs.Equals("residual_log", StringComparison.OrdinalIgnoreCase);
+                }
+                double leftMs = bank.TransitionLeftMs;
+                double rightMs = bank.TransitionRightMs;
+                if (root.TryGetProperty("left_ms", out var lm)) {
+                    leftMs = lm.GetDouble();
+                }
+                if (root.TryGetProperty("right_ms", out var rm)) {
+                    rightMs = rm.GetDouble();
+                }
+                int framesHint = bank.TransitionFrames > 1 ? bank.TransitionFrames : 16;
+                if (root.TryGetProperty("frames", out var fr)) {
+                    int f = fr.GetInt32();
+                    if (f > 1) {
+                        framesHint = f;
+                    }
+                }
+                var table = new Dictionary<string, PlushieTransition>(StringComparer.Ordinal);
+                LoadTransitionPairs(table, root, transDir, leftMs, rightMs, residual, framesHint);
+                if (table.Count > 0) {
+                    bank.colorTransitions[colorId] = table;
+                }
+            } catch {
+                // Shade transitions are optional; missing/corrupt packs fall back to standard.
+            }
+        }
+
+        static void LoadTransitionPairs(
+                Dictionary<string, PlushieTransition> target,
+                JsonElement root,
+                string transDir,
+                double leftMs,
+                double rightMs,
+                bool residual,
+                int framesHint) {
+            if (!root.TryGetProperty("pairs", out var pairs) || pairs.ValueKind != JsonValueKind.Array) {
+                return;
+            }
+            foreach (var p in pairs.EnumerateArray()) {
+                var a = p.TryGetProperty("a", out var ae) ? ae.GetString() : null;
+                var b = p.TryGetProperty("b", out var be) ? be.GetString() : null;
+                var stem = p.TryGetProperty("stem", out var se) ? se.GetString() : null;
+                if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) {
+                    if (p.TryGetProperty("key", out var ke)) {
+                        var keyRaw = ke.GetString();
+                        if (!string.IsNullOrEmpty(keyRaw) && keyRaw.Contains('|')) {
+                            var parts = keyRaw.Split('|', 2);
+                            a = parts[0];
+                            b = parts[1];
+                        }
+                    }
+                }
+                if (string.IsNullOrEmpty(stem) && !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b)) {
+                    stem = TransitionKey(a, b).Replace("/", "$");
+                }
+                var cls = p.TryGetProperty("class", out var c) ? c.GetString() : "";
+                if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b) || string.IsNullOrEmpty(stem)) {
+                    continue;
+                }
+                if (IsSkipSelfTransition(a, b) || a == "ru/ban" || b == "ru/ban") {
+                    continue;
+                }
+                var spPath = Path.Combine(transDir, stem + ".sp.bin");
+                var apPath = Path.Combine(transDir, stem + ".ap.bin");
+                if (!File.Exists(spPath) || !File.Exists(apPath)) {
+                    continue;
+                }
+                var key = TransitionKey(a, b);
+                var traj = PlushieTransition.FromFiles(
+                    key, cls ?? "", leftMs, rightMs, residual,
+                    spPath, apPath, framesHint);
+                if (p.TryGetProperty("pitch_bands", out var pbs) && pbs.ValueKind == JsonValueKind.Array) {
+                    var bandList = new List<PlushieTransition>();
+                    foreach (var pb in pbs.EnumerateArray()) {
+                        var bstem = pb.TryGetProperty("stem", out var bst) ? bst.GetString() : null;
+                        if (string.IsNullOrEmpty(bstem)) {
+                            continue;
+                        }
+                        var bsp = Path.Combine(transDir, bstem + ".sp.bin");
+                        var bap = Path.Combine(transDir, bstem + ".ap.bin");
+                        if (!File.Exists(bsp) || !File.Exists(bap)) {
+                            continue;
+                        }
+                        double f0c = pb.TryGetProperty("f0_center_hz", out var f0e) ? f0e.GetDouble() : 0;
+                        bandList.Add(PlushieTransition.FromFiles(
+                            key + "|" + (pb.TryGetProperty("id", out var id) ? id.GetString() : bstem),
+                            cls ?? "", leftMs, rightMs, residual,
+                            bsp, bap, framesHint, f0c));
+                    }
+                    if (bandList.Count > 0) {
+                        traj.PitchBands = bandList.ToArray();
+                    }
+                }
+                target[key] = traj;
+            }
+        }
+
         public static string TransitionKey(string a, string b) {
             return ToCanonicalPhoneme(a) + "|" + ToCanonicalPhoneme(b);
         }
 
         public bool TryGetTransition(string a, string b, out PlushieTransition transition) {
-            return TryGetTransition(a, b, 0, out transition);
+            return TryGetTransition(a, b, 0, null, out transition);
         }
 
         /// <summary>
@@ -694,22 +832,37 @@ namespace OpenUtau.Core.Plushie {
         /// Missing pairs that touch <c>en/r</c> also try <c>en/er</c>, then <c>ru/a</c>.
         /// </summary>
         public bool TryGetTransition(string a, string b, double f0Hz, out PlushieTransition transition) {
+            return TryGetTransition(a, b, f0Hz, null, out transition);
+        }
+
+        /// <summary>
+        /// Prefer shade-pack residuals when <paramref name="preferredColorId"/> has the pair;
+        /// otherwise fall back to the standard transitions table.
+        /// </summary>
+        public bool TryGetTransition(
+                string a, string b, double f0Hz, string preferredColorId,
+                out PlushieTransition transition) {
+            if (!string.IsNullOrEmpty(preferredColorId)
+                && TryResolveColorTransitionDict(preferredColorId, out var colorDict)
+                && TryLookupTransitionPair(colorDict, a, b, f0Hz, out transition)) {
+                return true;
+            }
             // Map ja/en aliases → bank-native key (usually ru/) via merged groups.
             string ra = ResolveBankPhonemeKey(a);
             string rb = ResolveBankPhonemeKey(b);
             foreach (var caCand in TransitionEndpointCandidates(ra, a)) {
                 foreach (var cbCand in TransitionEndpointCandidates(rb, b)) {
-                    if (TryLookupTransitionPair(caCand, cbCand, f0Hz, out transition)) {
+                    if (TryLookupTransitionPair(transitions, caCand, cbCand, f0Hz, out transition)) {
                         return true;
                     }
                 }
             }
             var ca = ToCanonicalPhoneme(ra);
             var cb = ToCanonicalPhoneme(rb);
-            if (IsSilenceName(ca) && TryLookupTransitionPair("SP", cb, f0Hz, out transition)) {
+            if (IsSilenceName(ca) && TryLookupTransitionPair(transitions, "SP", cb, f0Hz, out transition)) {
                 return true;
             }
-            if (IsSilenceName(cb) && TryLookupTransitionPair(ca, "SP", f0Hz, out transition)) {
+            if (IsSilenceName(cb) && TryLookupTransitionPair(transitions, ca, "SP", f0Hz, out transition)) {
                 return true;
             }
             string cls = PairClass(
@@ -723,17 +876,73 @@ namespace OpenUtau.Core.Plushie {
             return false;
         }
 
+        bool TryResolveColorTransitionDict(string colorId, out Dictionary<string, PlushieTransition> dict) {
+            if (colorTransitions.TryGetValue(colorId, out dict) && dict != null) {
+                return true;
+            }
+            string bare = colorId;
+            int slash = colorId.LastIndexOf('/');
+            if (slash >= 0 && slash < colorId.Length - 1) {
+                bare = colorId.Substring(slash + 1);
+            }
+            return colorTransitions.TryGetValue(bare, out dict) && dict != null;
+        }
+
         bool TryLookupTransitionPair(
                 string a, string b, double f0Hz, out PlushieTransition transition) {
+            return TryLookupTransitionPair(transitions, a, b, f0Hz, out transition);
+        }
+
+        bool TryLookupTransitionPair(
+                Dictionary<string, PlushieTransition> table,
+                string a, string b, double f0Hz, out PlushieTransition transition) {
+            if (table == null) {
+                transition = null;
+                return false;
+            }
             PlushieTransition baseTraj;
-            if (transitions.TryGetValue(TransitionKey(a, b), out baseTraj)
-                || transitions.TryGetValue(ToCanonicalPhoneme(a) + "|" + ToCanonicalPhoneme(b), out baseTraj)) {
+            if (table.TryGetValue(TransitionKey(a, b), out baseTraj)
+                || table.TryGetValue(ToCanonicalPhoneme(a) + "|" + ToCanonicalPhoneme(b), out baseTraj)) {
                 transition = SelectPitchBandTransition(baseTraj, f0Hz);
                 return transition != null;
+            }
+            // Color tables: also try resolved bank keys.
+            string ra = ResolveBankPhonemeKey(a);
+            string rb = ResolveBankPhonemeKey(b);
+            if (!string.Equals(ra, a, StringComparison.Ordinal)
+                || !string.Equals(rb, b, StringComparison.Ordinal)) {
+                if (table.TryGetValue(TransitionKey(ra, rb), out baseTraj)) {
+                    transition = SelectPitchBandTransition(baseTraj, f0Hz);
+                    return transition != null;
+                }
             }
             transition = null;
             return false;
         }
+
+        /// <summary>
+        /// Identical steady phones (monophthongs + listed continuants): no residual join —
+        /// keep the continuum of the same phone.
+        /// </summary>
+        public static bool IsSkipSelfTransition(string a, string b) {
+            if (string.IsNullOrEmpty(a) || !string.Equals(a, b, StringComparison.Ordinal)) {
+                return false;
+            }
+            string key = ToCanonicalPhoneme(a);
+            return SteadySelfTransitionKeys.Contains(key);
+        }
+
+        static readonly HashSet<string> SteadySelfTransitionKeys = new HashSet<string>(StringComparer.Ordinal) {
+            "ru/a", "ru/e", "ru/i", "ru/o", "ru/u", "ru/y",
+            "ru/A", "ru/E", "ru/Y", "ru/M", "ru/N",
+            "en/aa", "en/ae", "en/ah", "en/ao", "en/ax",
+            "en/eh", "en/er", "en/ih", "en/iy", "en/uh", "en/uw",
+            "ja/N", "ja/a", "ja/e", "ja/i", "ja/o", "ja/u",
+            "ru/l", "ru/lj", "ru/m", "ru/mj", "ru/n", "ru/nj", "ru/hh",
+            "en/l", "en/m", "en/n", "en/ng", "en/w", "en/y",
+            "ja/m", "ja/my", "ja/n", "ja/ny", "ja/w", "ja/y",
+            "SP", "AP",
+        };
 
         /// <summary>
         /// Endpoint keys to try for a transition lookup. For <c>en/r</c>, also
@@ -913,7 +1122,7 @@ namespace OpenUtau.Core.Plushie {
         }
 
         /// <summary>float64 matrix; keeps all rows (temporal contour).</summary>
-        static double[] ReadMatrix(string path, out int rows, out int cols) {
+        internal static double[] ReadMatrix(string path, out int rows, out int cols) {
             using var fs = File.OpenRead(path);
             using var br = new BinaryReader(fs);
             rows = br.ReadInt32();
@@ -923,6 +1132,24 @@ namespace OpenUtau.Core.Plushie {
                 data[i] = br.ReadDouble();
             }
             return data;
+        }
+
+        /// <summary>Read only rows/cols without loading the payload (startup indexing).</summary>
+        static bool PeekMatrixHeader(string path, out int rows, out int cols) {
+            rows = 0;
+            cols = 0;
+            try {
+                using var fs = File.OpenRead(path);
+                if (fs.Length < 8) {
+                    return false;
+                }
+                using var br = new BinaryReader(fs);
+                rows = br.ReadInt32();
+                cols = br.ReadInt32();
+                return rows > 0 && cols > 0;
+            } catch {
+                return false;
+            }
         }
 
         static void ApplyJson(PlushieBank bank, JsonElement root) {
@@ -1254,12 +1481,23 @@ namespace OpenUtau.Core.Plushie {
                 }
             }
             if (added > 0) {
-                Serilog.Log.Information(
+                Serilog.Log.Debug(
                     "Plushie merged_phoneme_groups: aliased {Count} missing keys", added);
             }
         }
 
+        static readonly object mergedGroupsCacheLock = new object();
+        static readonly Dictionary<string, List<List<string>>> mergedGroupsCache =
+            new Dictionary<string, List<List<string>>>(StringComparer.OrdinalIgnoreCase);
+        static List<List<string>> builtinMergedGroupsCached;
+
         static List<List<string>> LoadMergedPhonemeGroups(string singerLocation) {
+            string cacheKey = singerLocation ?? "";
+            lock (mergedGroupsCacheLock) {
+                if (mergedGroupsCache.TryGetValue(cacheKey, out var cached)) {
+                    return cached;
+                }
+            }
             var paths = new[] {
                 Path.Combine(singerLocation ?? "", "merged_phoneme_groups.yaml"),
                 Path.Combine(singerLocation ?? "", "configs", "merged_phoneme_groups.yaml"),
@@ -1271,12 +1509,19 @@ namespace OpenUtau.Core.Plushie {
                     break;
                 }
             }
+            List<List<string>> groups;
             if (text == null) {
                 // Embedded fallback: ship next to Core is awkward; keep a minimal built-in
                 // set covering the common ja/en ↔ ru vowel/glide merges.
-                return BuiltinMergedPhonemeGroups();
+                builtinMergedGroupsCached ??= BuiltinMergedPhonemeGroups();
+                groups = builtinMergedGroupsCached;
+            } else {
+                groups = ParseMergedPhonemeGroupsYaml(text);
             }
-            return ParseMergedPhonemeGroupsYaml(text);
+            lock (mergedGroupsCacheLock) {
+                mergedGroupsCache[cacheKey] = groups;
+            }
+            return groups;
         }
 
         static List<List<string>> ParseMergedPhonemeGroupsYaml(string text) {
@@ -1366,7 +1611,7 @@ namespace OpenUtau.Core.Plushie {
                 }
             }
             if (added > 0) {
-                Serilog.Log.Information(
+                Serilog.Log.Debug(
                     "Plushie cross-lingual fallback: aliased {Count} missing en/ja keys → ru-like",
                     added);
             }
@@ -1691,7 +1936,7 @@ namespace OpenUtau.Core.Plushie {
                 return "affricate";
             }
             if (sym is "b" or "bj" or "p" or "pj" or "t" or "tj" or "d" or "dj"
-                or "k" or "kj" or "g" or "gj" or "cl" or "gh" or "r" or "rj" or "dx" or "ban") {
+                or "k" or "kj" or "g" or "gj" or "cl" or "gh" or "r" or "rj" or "dx") {
                 return "stop";
             }
             return "fricative";
