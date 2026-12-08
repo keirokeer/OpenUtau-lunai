@@ -18,9 +18,15 @@ namespace OpenUtau.Core.DiffSinger {
             return SupportsFromInputNames(acousticSession.InputNames);
         }
 
-        /// <summary>True when the track singer is DiffSinger and acoustic ONNX has tokens_b + blend.</summary>
+        /// <summary>
+        /// True when the track can use phoneme blend: DiffSinger models with tokens_b+blend,
+        /// or Plushie (spectral lerp in the renderer).
+        /// </summary>
         public static bool Supports(OpenUtau.Core.Ustx.USinger? singer) {
-            return singer is DiffSingerSinger dsSinger && dsSinger.SupportsPhonemeBlend;
+            if (singer is DiffSingerSinger dsSinger) {
+                return dsSinger.SupportsPhonemeBlend;
+            }
+            return singer is Plushie.PlushieSinger { Found: true };
         }
 
         public static bool SupportsFromInputNames(IEnumerable<string> inputNames) {

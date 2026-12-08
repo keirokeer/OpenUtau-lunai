@@ -121,23 +121,93 @@ namespace OpenUtau.Core.Plushie {
             double endMs = startMs + layout.estimatedLengthMs;
             int totalFrames = Math.Max(2, (int)Math.Ceiling((endMs - startMs) / framePeriod));
 
-            var f0 = new double[totalFrames];
-            // Ungated phrase pitch (Hz); f0 may be zeroed for UV.
-            var pitchHz = new double[totalFrames];
-            var sp = new double[totalFrames, Math.Max(1, spBins)];
-            var ap = new double[totalFrames, Math.Max(1, spBins)];
-            bool any = false;
-
-            // 1) Contour fill (one pitch-band lock per phone + attack→steady→release).
-            // 2) Soft-overlay residual A→B joins (keeps body at window edges).
             var spans = phrase.phones.Select(p => (
                 phone: p.phoneme,
                 t0: p.positionMs,
                 t1: p.positionMs + p.durationMs
             )).ToArray();
+            var t0Ms = spans.Select(s => s.t0).ToArray();
+            var t1Ms = spans.Select(s => s.t1).ToArray();
+            var fingerprints = PlushieLocalRetake.BuildPhoneFingerprints(phrase);
+            ulong scopeKey = PlushieLocalRetake.BuildScopeKey(phrase, rendererId);
+
+            // Mix / dynamics always use 44.1 kHz PCM (Worldline may resample up).
+            const int outFs = 44100;
+            bool[] frameMask = null;
+            float[] previousSamples = null;
+            bool partial = false;
+            int expectLen = ExpectedSampleCount(layout, outFs);
+            if (PlushieLocalRetake.TryGet(scopeKey, out var prev)
+                && prev.samples != null
+                && prev.samples.Length > 0) {
+                var dirty = PlushieLocalRetake.BuildDirtyPhones(
+                    prev, fingerprints, t0Ms, t1Ms, totalFrames, framePeriod);
+                if (dirty != null && dirty.Count == 0
+                    && Math.Abs(prev.samples.Length - expectLen) <= outFs / 50) {
+                    // Nothing changed — reuse previous waveform.
+                    return (float[])prev.samples.Clone();
+                }
+                if (dirty != null && dirty.Count > 0) {
+                    frameMask = PlushieLocalRetake.BuildFrameMask(
+                        dirty, t0Ms, t1Ms, startMs, framePeriod, totalFrames);
+                    if (prev.samples.Length == expectLen && frameMask.Any(x => x) && !frameMask.All(x => x)) {
+                        previousSamples = prev.samples;
+                        partial = true;
+                    } else {
+                        frameMask = null; // length mismatch → full retake
+                    }
+                }
+            }
+
+            var predicted = SynthesizeCore(
+                phrase, layout, singer, bank, spans, fs, framePeriod, fftSize, spBins,
+                startMs, totalFrames, frameMask);
+
+            float[] result = predicted;
+            if (partial && previousSamples != null && predicted.Length == previousSamples.Length) {
+                result = PlushieLocalRetake.HardComposeSamples(
+                    previousSamples, predicted, frameMask, framePeriod, outFs);
+            }
+
+            PlushieLocalRetake.Set(scopeKey, new PlushieRetakeState(
+                (float[])result.Clone(),
+                outFs,
+                framePeriod,
+                totalFrames,
+                fingerprints,
+                t0Ms,
+                t1Ms));
+            return result;
+        }
+
+        static int ExpectedSampleCount(RenderResult layout, int fs) {
+            return Math.Max(1, (int)Math.Ceiling(layout.estimatedLengthMs / 1000.0 * fs));
+        }
+
+        float[] SynthesizeCore(
+                RenderPhrase phrase,
+                RenderResult layout,
+                PlushieSinger singer,
+                PlushieBank bank,
+                (string phone, double t0, double t1)[] spans,
+                int fs,
+                double framePeriod,
+                int fftSize,
+                int spBins,
+                double startMs,
+                int totalFrames,
+                bool[] frameMask) {
+            var f0 = new double[totalFrames];
+            var pitchHz = new double[totalFrames];
+            var sp = new double[totalFrames, Math.Max(1, spBins)];
+            var ap = new double[totalFrames, Math.Max(1, spBins)];
+            bool any = false;
 
             int pitchStartTick = phrase.position - phrase.pitchLeading;
             for (int i = 0; i < totalFrames; i++) {
+                if (frameMask != null && !frameMask[i]) {
+                    continue;
+                }
                 double posMs = startMs + i * framePeriod;
                 int ticks = phrase.timeAxis.MsPosToTickPos(posMs) - pitchStartTick;
                 int index = Math.Clamp(ticks / PitchInterval, 0, phrase.pitches.Length - 1);
@@ -145,8 +215,6 @@ namespace OpenUtau.Core.Plushie {
                 f0[i] = pitchHz[i];
             }
 
-            // Lock bank primary per phone (Variants retained). Pitch bands soft-morph per frame.
-            // Vocal colors (CLR / clXX) replace or blend vowels only.
             var locked = new PlushiePhonemePrototype[spans.Length];
             var clrColorIds = new string[spans.Length];
             for (int pi = 0; pi < spans.Length; pi++) {
@@ -156,10 +224,12 @@ namespace OpenUtau.Core.Plushie {
             }
             var colorAmounts = SampleVoiceColorAmounts(phrase, singer, totalFrames, framePeriod);
             var colorIdBySubbank = BuildColorIdBySubbank(bank, singer);
-
             string backend = ResolveBackend(bank);
 
             for (int i = 0; i < totalFrames; i++) {
+                if (frameMask != null && !frameMask[i]) {
+                    continue;
+                }
                 double posMs = startMs + i * framePeriod;
                 int spanIdx = -1;
                 for (int pi = 0; pi < spans.Length; pi++) {
@@ -186,7 +256,6 @@ namespace OpenUtau.Core.Plushie {
                 } else if (PlushieBank.EnableStopReleaseTemplates
                            && !proto.Stretch
                            && proto.ReleaseFraction > 0.05) {
-                    // Closure silent; release voiced unless phone is unvoiced.
                     double rel = Math.Clamp(proto.ReleaseFraction, 0.15, 0.6);
                     if (u < 1.0 - rel || proto.Unvoiced) {
                         f0[i] = 0;
@@ -194,10 +263,25 @@ namespace OpenUtau.Core.Plushie {
                 } else if (proto.Unvoiced) {
                     f0[i] = 0;
                 }
-                // Soft log-F0 morph + optional vocal-color vowel blend.
                 SamplePhoneFrame(
                     bank, span.phone, proto, clrColorIds[spanIdx], colorAmounts, colorIdBySubbank, i,
                     pitchHz[i], u, spBins, out var spRow, out var apRow);
+                var rp = phrase.phones[spanIdx];
+                if (!string.IsNullOrWhiteSpace(rp.blendPhoneme) && rp.blendWeight > 0
+                    && bank.TryResolvePrimary(rp.blendPhoneme, out var blendProto)
+                    && blendProto != null) {
+                    double w = Math.Clamp(rp.blendWeight, 0, 100) / 100.0;
+                    SamplePhoneFrame(
+                        bank, rp.blendPhoneme, blendProto, clrColorIds[spanIdx],
+                        colorAmounts, colorIdBySubbank, i,
+                        pitchHz[i], u, spBins, out var spB, out var apB);
+                    for (int c = 0; c < spBins; c++) {
+                        double logA = Math.Log(Math.Max(spRow[c], 1e-12));
+                        double logB = Math.Log(Math.Max(spB[c], 1e-12));
+                        spRow[c] = Math.Exp(logA + w * (logB - logA));
+                        apRow[c] = Math.Clamp(apRow[c] + w * (apB[c] - apRow[c]), 0.0, 1.0);
+                    }
+                }
                 for (int c = 0; c < spBins; c++) {
                     sp[i, c] = spRow[c];
                     ap[i, c] = apRow[c];
@@ -207,7 +291,8 @@ namespace OpenUtau.Core.Plushie {
             return SynthesizeWithBackend(
                 phrase, layout, singer, bank, spans, locked, clrColorIds,
                 colorAmounts, colorIdBySubbank, pitchHz, f0, sp, ap,
-                startMs, framePeriod, totalFrames, spBins, fftSize, fs, any, backend);
+                startMs, framePeriod, totalFrames, spBins, fftSize, fs, any, backend,
+                frameMask);
         }
 
         float[] SynthesizeWithBackend(
@@ -231,17 +316,18 @@ namespace OpenUtau.Core.Plushie {
                 int fftSize,
                 int fs,
                 bool any,
-                string backend) {
+                string backend,
+                bool[] frameMask = null) {
             bool neural = backend is "nsf" or "nhv";
             double residualGain = neural ? 0.55 : 1.0;
             double residualClamp = neural ? 1.25 : 99.0;
             double residualFloorLog = neural ? 1.0 : 99.0;
             ApplyTransitions(
-                bank, spans, locked, pitchHz, startMs, framePeriod, totalFrames, spBins, sp, ap,
+                bank, spans, locked, clrColorIds, pitchHz, startMs, framePeriod, totalFrames, spBins, sp, ap,
                 residualGain, residualClamp, residualFloorLog);
 
             if (!any) {
-                int n = (int)Math.Ceiling(layout.estimatedLengthMs / 1000.0 * 44100);
+                int n = ExpectedSampleCount(layout, 44100);
                 return n > 0 ? new float[n] : Array.Empty<float>();
             }
 
@@ -256,24 +342,81 @@ namespace OpenUtau.Core.Plushie {
             var breathiness = SampleCurve(phrase, phrase.breathiness, 0.5, totalFrames, framePeriod, x => 0.5 + 0.005 * x);
             var voicing = SampleCurve(phrase, phrase.voicing, 1.0, totalFrames, framePeriod, x => 0.01 * x);
 
-            if (backend == "nsf") {
-                return PlushieNsfSynth.Synthesize(
-                    singer, f0, sp, ap, framePeriod, fftSize);
+            bool partial = frameMask != null && frameMask.Any(x => x) && !frameMask.All(x => x);
+            if (!partial) {
+                return VocodeFull(
+                    singer, bank, backend, f0, sp, ap, gender, tension, breathiness, voicing,
+                    framePeriod, fftSize, fs);
             }
 
+            // Vocode only dirty frame islands; leave zeros elsewhere for HardCompose.
+            int hop = Math.Max(1, (int)Math.Round(fs * framePeriod / 1000.0));
+            int outLen = ExpectedSampleCount(layout, fs);
+            if (fs != 44100) {
+                outLen = ExpectedSampleCount(layout, 44100);
+            }
+            var composed = new float[outLen];
+            int t = 0;
+            while (t < totalFrames) {
+                if (!frameMask[t]) {
+                    t++;
+                    continue;
+                }
+                int t0 = t;
+                while (t < totalFrames && frameMask[t]) {
+                    t++;
+                }
+                int nFrames = t - t0;
+                if (nFrames < 2) {
+                    continue;
+                }
+                var f0s = Slice1D(f0, t0, nFrames);
+                var sps = Slice2D(sp, t0, nFrames);
+                var aps = Slice2D(ap, t0, nFrames);
+                var g = Slice1D(gender, t0, nFrames);
+                var te = Slice1D(tension, t0, nFrames);
+                var br = Slice1D(breathiness, t0, nFrames);
+                var vo = Slice1D(voicing, t0, nFrames);
+                float[] chunk = VocodeFull(
+                    singer, bank, backend, f0s, sps, aps, g, te, br, vo,
+                    framePeriod, fftSize, fs);
+                int destFs = 44100;
+                int destHop = Math.Max(1, (int)Math.Round(destFs * framePeriod / 1000.0));
+                int destStart = Math.Min(t0 * destHop, composed.Length);
+                int copy = Math.Min(chunk.Length, composed.Length - destStart);
+                if (copy > 0) {
+                    Array.Copy(chunk, 0, composed, destStart, copy);
+                }
+            }
+            return composed;
+        }
+
+        static float[] VocodeFull(
+                PlushieSinger singer,
+                PlushieBank bank,
+                string backend,
+                double[] f0,
+                double[,] sp,
+                double[,] ap,
+                double[] gender,
+                double[] tension,
+                double[] breathiness,
+                double[] voicing,
+                double framePeriod,
+                int fftSize,
+                int fs) {
+            if (backend == "nsf") {
+                return PlushieNsfSynth.Synthesize(singer, f0, sp, ap, framePeriod, fftSize);
+            }
             if (backend == "nhv") {
                 string nhvModel = string.IsNullOrWhiteSpace(bank?.NhvModel)
                     ? PlushieNhvModel.IdV33
                     : bank.NhvModel;
-                return PlushieNhvSynth.Synthesize(
-                    singer, nhvModel, f0, sp, ap, framePeriod, fftSize);
+                return PlushieNhvSynth.Synthesize(singer, nhvModel, f0, sp, ap, framePeriod, fftSize);
             }
-
-            // Default: Plushie Worldline (native WORLD adapted from OpenUtau Worldline).
             float[] floats = PlushieWorldlineSynth.Synthesize(
                 f0, sp, ap, framePeriod, fftSize, fs,
                 gender, tension, breathiness, voicing);
-
             Wave.CorrectSampleScale(floats);
             ApplyFade(floats, fs);
             if (fs != 44100) {
@@ -282,6 +425,23 @@ namespace OpenUtau.Core.Plushie {
                 floats = signal.Samples;
             }
             return floats;
+        }
+
+        static double[] Slice1D(double[] src, int start, int count) {
+            var dst = new double[count];
+            Array.Copy(src, start, dst, 0, count);
+            return dst;
+        }
+
+        static double[,] Slice2D(double[,] src, int startRow, int rows) {
+            int cols = src.GetLength(1);
+            var dst = new double[rows, cols];
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    dst[r, c] = src[startRow + r, c];
+                }
+            }
+            return dst;
         }
 
         string ResolveBackend(PlushieBank bank) {
@@ -313,6 +473,7 @@ namespace OpenUtau.Core.Plushie {
                 PlushieBank bank,
                 (string phone, double t0, double t1)[] spans,
                 PlushiePhonemePrototype[] locked,
+                string[] clrColorIds,
                 double[] pitchHz,
                 double startMs,
                 double framePeriod,
@@ -343,6 +504,10 @@ namespace OpenUtau.Core.Plushie {
                 if (silA && silB) {
                     continue;
                 }
+                // Identical steady phones: keep the continuum — no residual join.
+                if (PlushieBank.IsSkipSelfTransition(a.phone, b.phone)) {
+                    continue;
+                }
                 var protoA = locked[pi] ?? (silA ? silenceProto : null);
                 var protoB = locked[pi + 1] ?? (silB ? silenceProto : null);
                 if (protoA == null || protoB == null) {
@@ -358,11 +523,12 @@ namespace OpenUtau.Core.Plushie {
                 double rightFrac = silB ? 0.85 : 0.55;
                 double leftMs = Math.Min(leftCap, Math.Max(8.0, (a.t1 - a.t0) * leftFrac));
                 double rightMs = Math.Min(rightCap, Math.Max(8.0, (b.t1 - b.t0) * rightFrac));
+                string joinColor = PreferJoinColor(clrColorIds, pi, pi + 1);
                 ApplyOneJoin(
                     bank, a.phone, b.phone, protoA, protoB, f0A, f0B,
                     boundary, leftMs, rightMs,
                     startMs, framePeriod, totalFrames, spBins, sp, ap, joinMask,
-                    residualGain, residualClamp, residualFloorLog);
+                    residualGain, residualClamp, residualFloorLog, joinColor);
             }
 
             // Virtual silence → first phone (phrase onset).
@@ -372,11 +538,12 @@ namespace OpenUtau.Core.Plushie {
                 double f0First = SampleF0Near(pitchHz, startMs, framePeriod, totalFrames, first.t0 + framePeriod);
                 double rightMs = Math.Min(silenceRight, Math.Max(12.0, (first.t1 - first.t0) * 0.45));
                 double leftMs = Math.Min(silenceLeft, Math.Max(12.0, rightMs));
+                string onsetColor = PreferJoinColor(clrColorIds, 0, 0);
                 ApplyOneJoin(
                     bank, "SP", first.phone, silenceProto, firstProto, 0, f0First,
                     first.t0, leftMs, rightMs,
                     startMs, framePeriod, totalFrames, spBins, sp, ap, joinMask,
-                    residualGain, residualClamp, residualFloorLog);
+                    residualGain, residualClamp, residualFloorLog, onsetColor);
             }
 
             // Last phone → virtual silence (phrase offset).
@@ -386,15 +553,28 @@ namespace OpenUtau.Core.Plushie {
                 double f0Last = SampleF0Near(pitchHz, startMs, framePeriod, totalFrames, last.t1 - framePeriod);
                 double leftMs = Math.Min(silenceLeft, Math.Max(12.0, (last.t1 - last.t0) * 0.45));
                 double rightMs = Math.Min(silenceRight, Math.Max(12.0, leftMs));
+                string offsetColor = PreferJoinColor(clrColorIds, spans.Length - 1, spans.Length - 1);
                 ApplyOneJoin(
                     bank, last.phone, "SP", lastProto, silenceProto, f0Last, 0,
                     last.t1, leftMs, rightMs,
                     startMs, framePeriod, totalFrames, spBins, sp, ap, joinMask,
-                    residualGain, residualClamp, residualFloorLog);
+                    residualGain, residualClamp, residualFloorLog, offsetColor);
             }
 
             SmoothJoinFrames(sp, ap, joinMask, spBins);
             return joinMask;
+        }
+
+        static string PreferJoinColor(string[] clrColorIds, int idxA, int idxB) {
+            if (clrColorIds == null || clrColorIds.Length == 0) {
+                return null;
+            }
+            string b = (idxB >= 0 && idxB < clrColorIds.Length) ? clrColorIds[idxB] : null;
+            if (!string.IsNullOrEmpty(b)) {
+                return b;
+            }
+            string a = (idxA >= 0 && idxA < clrColorIds.Length) ? clrColorIds[idxA] : null;
+            return string.IsNullOrEmpty(a) ? null : a;
         }
 
         /// <summary>
@@ -552,7 +732,8 @@ namespace OpenUtau.Core.Plushie {
                 bool[] joinMask,
                 double residualGain = 1.0,
                 double residualClamp = 99.0,
-                double residualFloorLog = 99.0) {
+                double residualFloorLog = 99.0,
+                string preferredColorId = null) {
             double win0 = boundary - leftMs;
             double win1 = boundary + rightMs;
             double winDur = Math.Max(framePeriod, win1 - win0);
@@ -566,7 +747,7 @@ namespace OpenUtau.Core.Plushie {
             } else if (f0B > 0) {
                 joinF0 = f0B;
             }
-            bool hasTraj = bank.TryGetTransition(phoneA, phoneB, joinF0, out var traj)
+            bool hasTraj = bank.TryGetTransition(phoneA, phoneB, joinF0, preferredColorId, out var traj)
                 && traj != null && traj.Frames > 1;
             bool residual = hasTraj && traj.IsResidual;
             double[] trajHeadSp = null, trajHeadAp = null, trajTailSp = null, trajTailAp = null;
@@ -851,8 +1032,8 @@ namespace OpenUtau.Core.Plushie {
         }
 
         /// <summary>
-        /// Vowels: CLR picks a color pack, or clXX curves blend standard↔colors in log-SP.
-        /// Consonants always stay on the standard pack.
+        /// CLR picks a color pack; clXX curves blend standard↔colors in log-SP.
+        /// Applies to any phone present in the color pack (vowels + shade consonants).
         /// </summary>
         static string[] BuildColorIdBySubbank(PlushieBank bank, PlushieSinger singer) {
             int n = singer.Subbanks?.Count ?? 0;
@@ -876,9 +1057,9 @@ namespace OpenUtau.Core.Plushie {
                 int spBins,
                 out double[] spRow,
                 out double[] apRow) {
-            bool vowel = standard != null
-                && string.Equals(standard.Type, "vowel", StringComparison.OrdinalIgnoreCase);
-            if (!vowel || bank.ColorIds == null || bank.ColorIds.Count == 0) {
+            // Color packs may include vowels and selected consonants; missing keys stay standard.
+            bool colorable = standard != null && bank.ColorIds != null && bank.ColorIds.Count > 0;
+            if (!colorable) {
                 PlushieBank.SampleContourBlended(standard, f0Hz, u, spBins, out spRow, out apRow);
                 return;
             }
