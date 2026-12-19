@@ -280,6 +280,11 @@ namespace OpenUtau.Core {
         readonly object preRenderGate = new object();
         int preRenderHolders;
         bool preRenderDeferred;
+        /// <summary>
+        /// Forced passes (Shift+R acoustic retake, render-preset apply) must not be
+        /// dropped by per-engine background pre-render prefs.
+        /// </summary>
+        bool preRenderBypassEngineFilter;
         int preRenderDebounceGen;
 
         // Loop playback state
@@ -783,15 +788,22 @@ namespace OpenUtau.Core {
         /// <see cref="PreRenderNotification"/>.
         /// </summary>
         void RunDeferredPreRender() {
+            bool force;
             lock (preRenderGate) {
-                // A warm paused mix still owns the render lane; wait until StopPlayback.
-                if (preRenderHolders > 0 || !preRenderDeferred || masterMix != null) {
+                if (preRenderHolders > 0 || !preRenderDeferred) {
+                    return;
+                }
+                // A warm paused mix still owns the render lane for background passes.
+                // Forced retakes may proceed — they refresh phrase cache without needing
+                // the warm mix to be discarded first.
+                force = preRenderBypassEngineFilter;
+                if (masterMix != null && !force) {
                     return;
                 }
                 preRenderDeferred = false;
             }
-            if (Preferences.IsAnyPreRenderEngineEnabled()) {
-                SchedulePreRender();
+            if (force || Preferences.IsAnyPreRenderEngineEnabled()) {
+                SchedulePreRender(force: force);
             }
         }
 
@@ -807,19 +819,28 @@ namespace OpenUtau.Core {
             }
         }
 
-        void SchedulePreRender() {
+        void SchedulePreRender(bool force = false) {
             lock (preRenderGate) {
+                if (force) {
+                    preRenderBypassEngineFilter = true;
+                }
                 if (preRenderHolders > 0) {
                     preRenderDeferred = true;
                     return;
                 }
                 // Starting a pass swaps the cancellation source, and a paused warm mix is still
                 // filling slots whose hashes a new pass would not match. Wait for stop or resume.
-                if (!PlayingMaster && masterMix != null) {
+                // Forced retakes still run: they only refresh phrase cache / waveform, and the
+                // warm mix already re-pulls failed slots on the next Play.
+                if (!force && !preRenderBypassEngineFilter && !PlayingMaster && masterMix != null) {
                     preRenderDeferred = true;
                     return;
                 }
-                Log.Debug("SchedulePreRender");
+                bool bypassEngineFilter = preRenderBypassEngineFilter;
+                preRenderBypassEngineFilter = false;
+                Log.Debug(bypassEngineFilter
+                    ? "SchedulePreRender (forced, no engine filter)"
+                    : "SchedulePreRender");
                 // While playing, this pass takes over from the playback pass, so it has to
                 // render from the playhead, not from the part being edited.
                 // Install the new cancellation source under the gate too, or a holder arriving
@@ -828,7 +849,7 @@ namespace OpenUtau.Core {
                     DocManager.Inst.Project,
                     focusPart: PlayingMaster ? null : preRenderFocusPart,
                     focusTick: PlayingMaster ? DocManager.Inst.playPosTick : preRenderFocusTick);
-                engine.PreRenderProject(ref renderCancellation, MixPlanner);
+                engine.PreRenderProject(ref renderCancellation, MixPlanner, bypassEngineFilter);
             }
         }
 
@@ -923,7 +944,10 @@ namespace OpenUtau.Core {
                     return;
                 }
                 if (pre.force) {
-                    SchedulePreRender();
+                    // DiffSinger Shift+R / preset apply: render now even if background
+                    // pre-render for that engine is off. Plushie local retake stays separate
+                    // and still only runs inside PlushieRenderer on a real render/Play.
+                    SchedulePreRender(force: true);
                     return;
                 }
                 // Coalesce rapid EndUndoGroup storms into one pass.
@@ -932,7 +956,7 @@ namespace OpenUtau.Core {
                     if (gen != Volatile.Read(ref preRenderDebounceGen)) {
                         return;
                     }
-                    DocManager.Inst.PostOnUIThread?.Invoke(SchedulePreRender);
+                    DocManager.Inst.PostOnUIThread?.Invoke(() => SchedulePreRender());
                 });
             }
         }

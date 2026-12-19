@@ -278,7 +278,10 @@ namespace OpenUtau.Core.Render {
         }
 
         // for pre render
-        public void PreRenderProject(ref CancellationTokenSource cancellation, MixPlanner planner) {
+        public void PreRenderProject(
+                ref CancellationTokenSource cancellation,
+                MixPlanner planner,
+                bool bypassEngineFilter = false) {
             var newCancellation = new CancellationTokenSource();
             var oldCancellation = Interlocked.Exchange(ref cancellation, newCancellation);
             if (oldCancellation != null) {
@@ -291,7 +294,13 @@ namespace OpenUtau.Core.Render {
                     if (newCancellation.Token.IsCancellationRequested) {
                         return;
                     }
-                    var requests = FilterPreRenderRequests(PrepareRequests());
+                    // Background idle pre-render respects per-engine prefs. Forced passes
+                    // (DiffSinger acoustic retake Shift+R, render-preset apply) must not,
+                    // or retake would wait until the next Play.
+                    var prepared = PrepareRequests();
+                    var requests = bypassEngineFilter
+                        ? prepared
+                        : FilterPreRenderRequests(prepared);
                     if (requests.Length == 0) {
                         return;
                     }
@@ -312,8 +321,9 @@ namespace OpenUtau.Core.Render {
 
         /// <summary>
         /// Drop phrases whose renderer family is not enabled for background pre-render.
-        /// Playback still renders every phrase; Plushie local retake runs only then
-        /// (and on any later Play) when PreRenderPlushie is off.
+        /// Playback still renders every phrase. Forced pre-render (bypassEngineFilter)
+        /// skips this filter so DiffSinger Shift+R retake stays immediate.
+        /// Plushie local retake is a separate path inside PlushieRenderer.
         /// </summary>
         static RenderPartRequest[] FilterPreRenderRequests(RenderPartRequest[] requests) {
             if (requests == null || requests.Length == 0) {
