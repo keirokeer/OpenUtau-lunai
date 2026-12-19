@@ -99,6 +99,10 @@
   <system:String x:Key="context.timeline.deltempo">Delete tempo change at {0}</system:String>
   <system:String x:Key="context.timeline.deltimesig">Delete time signature change</system:String>
 
+  <system:String x:Key="dawintegration.binding.missing">(deleted track)</system:String>
+  <system:String x:Key="dawintegration.binding.none">(no track)</system:String>
+  <system:String x:Key="dawintegration.col.track">Track</system:String>
+  <system:String x:Key="dawintegration.binding.duplicate">{0} plugins play the track {1}, so it sounds louder in the DAW.</system:String>
   <system:String x:Key="dawintegration.caption">DAW Integration</system:String>
   <system:String x:Key="dawintegration.col.apiversion">API</system:String>
   <system:String x:Key="dawintegration.col.compatibility">Status</system:String>

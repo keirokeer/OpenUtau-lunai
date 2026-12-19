@@ -1,4 +1,4 @@
-<!--DO NOT modify this file. It is managed autometically.-->
+﻿<!--DO NOT modify this file. It is managed autometically.-->
 <!--To contribute to OpenUtau's localization, visit https://crowdin.com/project/oxygen-dioxideopenutau -->
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:system="clr-namespace:System;assembly=mscorlib"
@@ -98,6 +98,10 @@
   <system:String x:Key="context.timeline.deltempo">删除位于 {0} 的曲速标签</system:String>
   <system:String x:Key="context.timeline.deltimesig">删除节拍标签</system:String>
 
+  <system:String x:Key="dawintegration.binding.missing">（已删除的轨道）</system:String>
+  <system:String x:Key="dawintegration.binding.none">（无轨道）</system:String>
+  <system:String x:Key="dawintegration.col.track">轨道</system:String>
+  <system:String x:Key="dawintegration.binding.duplicate">有 {0} 个插件在播放轨道 {1}，因此它在 DAW 中听起来更响。</system:String>
   <system:String x:Key="dawintegration.caption">DAW 集成</system:String>
   <system:String x:Key="dawintegration.col.apiversion">API</system:String>
   <system:String x:Key="dawintegration.col.compatibility">状态</system:String>

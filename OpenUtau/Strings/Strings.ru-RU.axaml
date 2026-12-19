@@ -99,6 +99,10 @@
   <system:String x:Key="context.timeline.deltimesig">Удалить изменение метки такта</system:String>
 
   <system:String x:Key="dawintegration.caption">Интеграция с DAW</system:String>
+  <system:String x:Key="dawintegration.binding.duplicate">{0} плагинов играют дорожку {1}, поэтому в DAW она звучит громче.</system:String>
+  <system:String x:Key="dawintegration.binding.missing">(удалённая дорожка)</system:String>
+  <system:String x:Key="dawintegration.binding.none">(нет дорожки)</system:String>
+  <system:String x:Key="dawintegration.col.track">Дорожка</system:String>
   <system:String x:Key="dawintegration.col.compatibility">Статус</system:String>
   <system:String x:Key="dawintegration.col.name">Плагин</system:String>
   <system:String x:Key="dawintegration.col.port">Порт</system:String>
