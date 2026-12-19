@@ -34,8 +34,8 @@ jobs:
       matrix:
         arch:
           - { name: win-x64, rid: win-x64, arch: x64, os: win, runs-on: windows-latest, onnx: DirectML }
-          # Optional CUDA flavor: same publish RID as win-x64, separate Velopack channel / updater rid.
-          - { name: win-x64-cuda, rid: win-x64, arch: x64, os: win, runs-on: windows-latest, onnx: CudaWindows }
+          # Temporarily disabled — CUDA release not needed for now.
+          # - { name: win-x64-cuda, rid: win-x64, arch: x64, os: win, runs-on: windows-latest, onnx: CudaWindows }
           - { name: win-arm64, rid: win-arm64, arch: arm64, os: win, runs-on: windows-latest, onnx: DirectML }
           # ORT 1.31 ships osx-arm64 only; macos-15-intel breaks native load.
           - { name: osx-arm64, rid: osx-arm64, arch: arm64, os: osx, runs-on: macos-latest }
@@ -343,10 +343,8 @@ jobs:
 
             **Windows (Velopack — recommended)**  
             [Setup 64-bit (DirectML)](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-x64-Setup.exe)  
-            [Setup 64-bit (CUDA)](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-x64-cuda-Setup.exe)  
             [Setup ARM64](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-arm64-Setup.exe)  
             [Portable ZIP (self-updating) 64-bit DirectML](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-x64-Portable.zip)  
-            [Portable ZIP (self-updating) 64-bit CUDA](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-x64-cuda-Portable.zip)  
             [Portable ZIP (self-updating) ARM64](${{ env.REPO_URL }}/releases/download/${{ inputs.version }}/OpenUtau-Lunai-win-arm64-Portable.zip)
 
             Setup installs to `%LocalAppData%\OpenUtau-Lunai\current` (one-click, no folder picker). After that, use Help → Check for Update inside the app.
