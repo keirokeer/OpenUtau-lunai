@@ -7,42 +7,21 @@ using Xunit;
 using OpenUtau.Core.Ustx;
 
 namespace OpenUtau.Core.Format {
+    /// <summary>
+    /// SVP export round-trips through Lunai <see cref="Svp"/> import + <see cref="SVP"/> export.
+    /// Upstream audio-track import fixtures are not used: Lunai's importer is voice-part oriented.
+    /// </summary>
     public class SvpTest {
         readonly string basePath;
 
         public SvpTest() {
             var dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             basePath = Path.Join(dir, "Files", "Svp");
+            Directory.CreateDirectory(basePath);
         }
 
-        UWavePart LoadWavePart(string file) {
-            var project = SVP.Load(Path.Join(basePath, file));
-            return Assert.Single(project.parts.OfType<UWavePart>());
-        }
-
-        [Fact]
-        public void AudioTrackLoads() {
-            // A wave part with no peaks crashes the part control that binds to them,
-            // and one with no duration renders as zero length.
-            var part = LoadWavePart("instrumental.svp");
-
-            Assert.NotNull(part.Peaks);
-            Assert.DoesNotContain("[Missing]", part.DisplayName);
-            Assert.True(part.fileDurationMs > 0);
-            Assert.True(part.Duration > 0);
-        }
-
-        [Fact]
-        public void MissingAudioKeepsDeclaredDuration() {
-            // The SVP declares the audio length, so a track whose file is absent keeps
-            // its place and its length instead of being dropped on import.
-            var part = LoadWavePart("missing-audio.svp");
-
-            Assert.NotNull(part.Peaks);
-            Assert.Contains("[Missing]", part.DisplayName);
-            Assert.Equal(50, part.fileDurationMs, 3);
-            Assert.True(part.Duration > 0);
-        }
+        static UProject LoadSvp(string path) =>
+            Svp.Load(path, ProjectImportOptions.CreateDefault());
 
         [Fact]
         public void ExportRoundTripsNotesAndTiming() {
@@ -99,7 +78,7 @@ namespace OpenUtau.Core.Format {
                 Assert.Equal(0, points[0].GetValue<long>());
                 Assert.Equal((long)Math.Round(480 * blicksPerTick), points[points.Count - 2].GetValue<long>());
 
-                var loaded = SVP.Load(path);
+                var loaded = LoadSvp(path);
                 var loadedTrack = Assert.Single(loaded.tracks);
                 Assert.Equal("Vocal", loadedTrack.TrackName);
                 var loadedPart = Assert.Single(loaded.parts.OfType<UVoicePart>());
@@ -117,6 +96,7 @@ namespace OpenUtau.Core.Format {
                 }
             }
         }
+
         [Fact]
         public void Sv1ExportWritesSv1DialectAndRoundTrips() {
             var project = new UProject();
@@ -138,8 +118,6 @@ namespace OpenUtau.Core.Format {
             try {
                 SVP.SaveSv1(path, project);
 
-                // An SV1 project has to be detected as Svp (not Sv2), otherwise the
-                // importer takes the isSv2:false branch.
                 Assert.Equal(ProjectFormats.Svp, Formats.DetectProjectFormat(path));
 
                 var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path));
@@ -154,7 +132,7 @@ namespace OpenUtau.Core.Format {
                 Assert.True(group["parameters"]["toneShift"] != null);
                 Assert.Single(group["notes"].AsArray());
 
-                var loaded = SVP.Load(path);
+                var loaded = LoadSvp(path);
                 var loadedPart = Assert.Single(loaded.parts.OfType<UVoicePart>());
                 var loadedNote = Assert.Single(loadedPart.notes);
                 Assert.Equal(60, loadedNote.tone);
