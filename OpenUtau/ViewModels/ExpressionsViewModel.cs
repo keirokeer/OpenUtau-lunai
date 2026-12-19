@@ -295,7 +295,11 @@ namespace OpenUtau.App.ViewModels {
         }
 
         public void GetSuggestions() {
-            foreach (var track in DocManager.Inst.Project.tracks) {
+            // User-editable external resampler flags take priority, while the built-in Worldline resampler is processed last.
+            var tracks = DocManager.Inst.Project.tracks
+                .OrderBy(track => track.RendererSettings.Resampler?.ToString() == "worldline" ? 1 : 0)
+                .ToList();
+            foreach (var track in tracks) {
                 if (track.RendererSettings.Renderer == null) {
                     continue;
                 }
@@ -304,9 +308,14 @@ namespace OpenUtau.App.ViewModels {
                     continue;
                 }
                 foreach (var suggestion in suggestions) {
+                    // Skip add when abbr or a non-empty flag is already taken; still refresh matching abbr.
                     var existing = expressionsSourceProject.FirstOrDefault(
                         builder => string.Equals(builder.Abbr, suggestion.abbr, StringComparison.OrdinalIgnoreCase));
                     if (existing == null) {
+                        if (!string.IsNullOrEmpty(suggestion.flag)
+                                && expressionsSourceProject.Any(builder => builder.Flag == suggestion.flag)) {
+                            continue;
+                        }
                         expressionsSourceProject.Add(new ExpressionBuilder(suggestion));
                     } else {
                         // Refresh labels/ranges from the current singer (fixes sticky voice-color names).
