@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reactive.Linq;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -180,11 +181,14 @@ namespace OpenUtau.App.ViewModels {
             this.allSetSingerCommand = allSetSingerCommand;
             this.WhenAnyValue(x => x.SearchText)
                 .Subscribe(_ => PublishItems());
-            this.WhenAnyValue(x => x.TypeFilter)
+            // Prefer Changed over WhenAnyValue(TypeFilter): the latter can re-enter during chip rebuild.
+            this.Changed
+                .Where(e => e.PropertyName == nameof(TypeFilter))
                 .Subscribe(_ => ApplyTypeFilter());
             this.WhenAnyValue(x => x.ExpandedGrid)
                 .Subscribe(_ => PublishItems());
             Rebuild();
+            ApplyTypeFilter();
         }
 
         public void ToggleExpandedGrid() {

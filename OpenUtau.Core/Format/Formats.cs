@@ -5,7 +5,7 @@ using OpenUtau.Classic;
 using OpenUtau.Core.Ustx;
 
 namespace OpenUtau.Core.Format {
-    public enum ProjectFormats { Unknown, Vsq3, Vsq4, Ust, Ustx, Midi, Ufdata, Musicxml, Svp };
+    public enum ProjectFormats { Unknown, Vsq3, Vsq4, Ust, Ustx, Midi, Ufdata, Musicxml, Svp, Vvproj };
 
     public static class Formats {
         const string ustMatch = "[#SETTING]";
@@ -16,12 +16,19 @@ namespace OpenUtau.Core.Format {
         const string midiMatch = "MThd";
         const string ufdataMatch = "\"formatVersion\":";
         const string musicxmlMatch = "score-partwise";
-        const string svpMatch = "\"version\"";
+        const string svpVersion = "\"version\":";
+        const string svpdata = "\"database\":";
+        const string svp2 = "\"mouthOpening\":";
+        // VOICEVOX projects start with appVersion; talk/song trees are their own shape.
+        const string vvprojMatch = "\"appVersion\":";
 
         public static ProjectFormats DetectProjectFormat(string file) {
             var ext = Path.GetExtension(file).ToLowerInvariant();
             if (ext == ".svp") {
                 return ProjectFormats.Svp;
+            }
+            if (ext == ".vvproj") {
+                return ProjectFormats.Vvproj;
             }
             var lines = new List<string>();
             using (var reader = new StreamReader(file)) {
@@ -44,7 +51,11 @@ namespace OpenUtau.Core.Format {
                 return ProjectFormats.Ufdata;
             } else if (contents.Contains(musicxmlMatch)) {
                 return ProjectFormats.Musicxml;
-            } else if (ext == ".svp" || contents.Contains(svpMatch)) {
+            } else if (contents.Contains(vvprojMatch)) {
+                return ProjectFormats.Vvproj;
+            } else if (contents.Contains(svp2)) {
+                return ProjectFormats.Svp;
+            } else if (contents.Contains(svpVersion) || contents.Contains(svpdata)) {
                 return ProjectFormats.Svp;
             } else {
                 return ProjectFormats.Unknown;
@@ -82,6 +93,9 @@ namespace OpenUtau.Core.Format {
                     break;
                 case ProjectFormats.Musicxml:
                     project = MusicXML.LoadProject(files[0]);
+                    break;
+                case ProjectFormats.Vvproj:
+                    project = Vvproj.Load(files[0]);
                     break;
                 case ProjectFormats.Svp:
                     project = Svp.Load(files[0], options ?? ProjectImportOptions.CreateDefault());

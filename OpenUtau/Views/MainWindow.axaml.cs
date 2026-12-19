@@ -800,6 +800,48 @@ namespace OpenUtau.App.Views {
             }
         }
 
+        async void OnMenuExportSvp(object sender, RoutedEventArgs e) {
+            var project = DocManager.Inst.Project;
+            var file = await FilePicker.SaveFileAboutProject(
+                this, "menu.file.exportsvp", FilePicker.SVP);
+            if (!string.IsNullOrEmpty(file)) {
+                if (string.IsNullOrEmpty(Path.GetExtension(file))) {
+                    file += ".svp";
+                }
+                SVP.Save(file, project);
+                DocManager.Inst.ExecuteCmd(new ProgressBarNotification(0, $"Saved {file}."));
+            }
+        }
+
+        async void OnMenuExportSvpSv1(object sender, RoutedEventArgs e) {
+            var project = DocManager.Inst.Project;
+            var file = await FilePicker.SaveFileAboutProject(
+                this, "menu.file.exportsvpsv1", FilePicker.SVP);
+            if (!string.IsNullOrEmpty(file)) {
+                if (string.IsNullOrEmpty(Path.GetExtension(file))) {
+                    file += ".svp";
+                }
+                // SV1 dialect: version 113, without the SV2 only fields, so that
+                // SynthV Studio 1.x can open the file directly.
+                SVP.SaveSv1(file, project);
+                DocManager.Inst.ExecuteCmd(new ProgressBarNotification(0, $"Saved {file}."));
+            }
+        }
+
+        async void OnMenuExportVvproj(object sender, RoutedEventArgs e) {
+            var project = DocManager.Inst.Project;
+            var file = await FilePicker.SaveFileAboutProject(
+                this, "menu.file.exportvvproj", FilePicker.VVPROJ);
+            if (!string.IsNullOrEmpty(file)) {
+                if (string.IsNullOrEmpty(Path.GetExtension(file))) {
+                    file += ".vvproj";
+                }
+                // VOICEVOX export: singers collapse to a default voice; audio tracks are dropped.
+                Vvproj.Save(file, project);
+                DocManager.Inst.ExecuteCmd(new ProgressBarNotification(0, $"Saved {file}."));
+            }
+        }
+
         private async Task<bool> WarnToSave(UProject project) {
             if (string.IsNullOrEmpty(project.FilePath)) {
                 await MessageBox.Show(

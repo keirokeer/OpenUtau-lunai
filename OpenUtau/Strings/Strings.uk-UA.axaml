@@ -1,4 +1,4 @@
-<!--DO NOT modify this file. It is managed autometically.-->
+﻿<!--DO NOT modify this file. It is managed autometically.-->
 <!--To contribute to OpenUtau's localization, visit https://crowdin.com/project/oxygen-dioxideopenutau -->
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:system="clr-namespace:System;assembly=mscorlib"
@@ -99,6 +99,10 @@
   <system:String x:Key="context.timeline.deltimesig">Видалити зміну тактового розміру</system:String>
 
   <system:String x:Key="dawintegration.caption">Інтеграція в DAW</system:String>
+  <system:String x:Key="dawintegration.binding.duplicate">{0} плагінів грають доріжку {1}, тому в DAW вона звучить гучніше.</system:String>
+  <system:String x:Key="dawintegration.binding.missing">(вилучена доріжка)</system:String>
+  <system:String x:Key="dawintegration.binding.none">(немає доріжки)</system:String>
+  <system:String x:Key="dawintegration.col.track">Доріжка</system:String>
   <system:String x:Key="dawintegration.col.name">Плагін</system:String>
   <system:String x:Key="dawintegration.none">No DAW plugin found. Start the OpenUtau plugin in your DAW, then refresh.</system:String>
 

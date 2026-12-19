@@ -255,6 +255,7 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool RememberUst { get; set; }
         [Reactive] public partial bool RememberVsqx { get; set; }
         [Reactive] public partial bool Wayland { get; set; }
+        public bool CanWayland { get; set; }
         [Reactive] public partial bool DefaultSnapCurve { get; set; }
         public string WinePath => Preferences.Default.WinePath;
 
@@ -731,6 +732,7 @@ namespace OpenUtau.App.ViewModels {
             RememberUst = Preferences.Default.RememberUst;
             RememberVsqx = Preferences.Default.RememberVsqx;
             Wayland = Preferences.Default.UseWayland;
+            CanWayland = Preferences.CheckForWayland();
             DefaultSnapCurve = Preferences.Default.DefaultSnapCurve;
             ClearCacheOnQuit = Preferences.Default.ClearCacheOnQuit;
 

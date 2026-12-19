@@ -99,6 +99,10 @@
   <system:String x:Key="context.timeline.deltempo">Delete tempo change at {0}</system:String>
   <system:String x:Key="context.timeline.deltimesig">Delete time signature change</system:String>
 
+  <system:String x:Key="dawintegration.binding.missing">(deleted track)</system:String>
+  <system:String x:Key="dawintegration.binding.none">(no track)</system:String>
+  <system:String x:Key="dawintegration.col.track">Track</system:String>
+  <system:String x:Key="dawintegration.binding.duplicate">{0} plugins play the track {1}, so it sounds louder in the DAW.</system:String>
   <system:String x:Key="dawintegration.caption">DAW Integration</system:String>
   <system:String x:Key="dawintegration.col.apiversion">API</system:String>
   <system:String x:Key="dawintegration.col.compatibility">Status</system:String>
@@ -467,9 +471,12 @@ Do you want to continue by splitting at the nearest position after current playh
   <system:String x:Key="menu.file.exportaudio">Export Audio</system:String>
   <system:String x:Key="menu.file.exportds">Export DiffSinger Scripts To</system:String>
   <system:String x:Key="menu.file.exportmidi">Export Midi File</system:String>
+  <system:String x:Key="menu.file.exportvvproj">Export Vvproj File</system:String>
   <system:String x:Key="menu.file.exportmixdown">Mixdown To Wav File</system:String>
   <system:String x:Key="menu.file.exportmixdownrange">Mixdown Selected Range To Wav File</system:String>
   <system:String x:Key="menu.file.exportproject">Export Project</system:String>
+  <system:String x:Key="menu.file.exportsvp">Export Svp File</system:String>
+  <system:String x:Key="menu.file.exportsvpsv1">Export Svp File (SV1 Compatible)</system:String>
   <system:String x:Key="menu.file.exportust">Export Ust Files</system:String>
   <system:String x:Key="menu.file.exportustto">Export Ust Files To...</system:String>
   <system:String x:Key="menu.file.exportwav">Export Wav Files</system:String>
