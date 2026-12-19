@@ -10,13 +10,32 @@ using OpenUtau.Core.Util;
 
 namespace OpenUtau.Core.Format {
     /// <summary>
-    /// Writes SynthV Studio projects (.svp). The output is the same flat JSON document
-    /// <see cref="SVPImporter"/> reads: one object holding tempo/meter, the group library
-    /// and the tracks, with every value expressed in blicks (705600000 per whole note).
+    /// SynthV Studio (.svp) export entry points. Import stays on <see cref="Svp"/>
+    /// (Lunai options-aware loader); export uses the flat JSON writer below.
+    /// </summary>
+    public static class SVP {
+        /// <summary>
+        /// Saves the project as a SynthV Studio 2 (.svp) project (version 153).
+        /// </summary>
+        public static void Save(string svpFilePath, UProject project) =>
+            SVPWriter.Save(svpFilePath, project, SVPWriter.SvpFormat.Sv2);
+
+        /// <summary>
+        /// Saves the project as an .svp that SynthV Studio 1.x can open (version 113,
+        /// without the fields added in SV2 or after 1.9, such as mouthOpening,
+        /// pitchTakes and vocalModes).
+        /// </summary>
+        public static void SaveSv1(string svpFilePath, UProject project) =>
+            SVPWriter.Save(svpFilePath, project, SVPWriter.SvpFormat.Sv1);
+    }
+
+    /// <summary>
+    /// Writes SynthV Studio projects (.svp): one object holding tempo/meter, the group
+    /// library and the tracks, with every value expressed in blicks (705600000 per whole note).
     ///
     /// Two dialects are supported:
     /// - <see cref="SvpFormat.Sv2"/>: version 153, the SynthV Studio 2 project format. It
-    ///   writes the mouthOpening curve, which is what the importer keys on to detect SV2.
+    ///   writes the mouthOpening curve, which SynthV uses when detecting SV2.
     /// - <see cref="SvpFormat.Sv1"/>: version 113, the SynthV Studio 1.x project format.
     ///   Fields introduced after 1.9 (mouthOpening, pitchControls, musicalType,
     ///   pitchTakes/timbreTakes, vocalModes, absolute blick ranges, exportPitch) are left
