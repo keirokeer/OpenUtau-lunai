@@ -20,8 +20,18 @@ namespace OpenUtau.Core.Format {
             Directory.CreateDirectory(basePath);
         }
 
+        /// <summary>
+        /// Round-trip options: keep note/part timing exact. Default import padding/gap fill
+        /// is for UX when opening foreign SVPs, not for export fidelity checks.
+        /// </summary>
+        static ProjectImportOptions RoundTripOptions() => new() {
+            PartLeadingPadding = false,
+            FillShortGaps = false,
+            ResolveNoteOverlaps = false,
+        };
+
         static UProject LoadSvp(string path) =>
-            Svp.Load(path, ProjectImportOptions.CreateDefault());
+            Svp.Load(path, RoundTripOptions());
 
         [Fact]
         public void ExportRoundTripsNotesAndTiming() {

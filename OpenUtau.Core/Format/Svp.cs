@@ -25,6 +25,8 @@ namespace OpenUtau.Core.Format {
       options ??= ProjectImportOptions.CreateDefault();
       var svp = ReadSvpFile(file);
       var project = new UProject();
+      // UProject starts with a default Track1; drop it so imported tracks are not shifted.
+      project.tracks.Clear();
       Ustx.AddDefaultExpressions(project);
       project.FilePath = file;
       project.name = Path.GetFileNameWithoutExtension(file);
@@ -242,9 +244,11 @@ namespace OpenUtau.Core.Format {
         Duration = partEnd,
       };
 
+      project.timeAxis.BuildSegments(project);
       foreach (var n in notes) {
         var note = project.CreateNote(n.Tone, n.TickOn, n.TickOff - n.TickOn);
         note.lyric = n.Lyric;
+        ApplyNoteVibrato(note, n.Vibrato, project, partPosition);
         part.notes.Add(note);
       }
 
@@ -275,14 +279,33 @@ namespace OpenUtau.Core.Format {
     static List<ImportedNote> ParseNotes(
         SvpGroupJson group, SvpRefJson reference, ProjectImportOptions options, long anchorBlick) {
       var list = new List<ImportedNote>();
+      // SynthV can pack several syllables into one phonemes field ("ka+ba"); consume them
+      // across successive notes the same way the upstream SVP importer does.
+      var phonemeQueue = new Queue<string>();
       foreach (var svpNote in group.notes ?? Enumerable.Empty<SvpNoteJson>()) {
         long startBlick = (long)Math.Round(svpNote.onset + reference.blickOffset);
         long endBlick = startBlick + (long)Math.Round(svpNote.duration);
         int tickOn = (int)SvpPitchProcessor.BlickToTick(startBlick - anchorBlick);
         int tickOff = (int)SvpPitchProcessor.BlickToTick(endBlick - anchorBlick);
-        string lyric = SvpLyricsProcessor.Process(
-            NormalizeLyric(svpNote.lyrics, options.DefaultLyric),
-            options);
+        string lyric = NormalizeLyric(svpNote.lyrics, options.DefaultLyric);
+        if (!string.IsNullOrWhiteSpace(svpNote.phonemes)) {
+          phonemeQueue.Clear();
+          foreach (var syl in svpNote.phonemes.Split('+').Select(s => s.Trim())) {
+            if (!string.IsNullOrWhiteSpace(syl)) {
+              phonemeQueue.Enqueue(syl);
+            }
+          }
+        } else if (lyric != "+" && lyric != "+~") {
+          phonemeQueue.Clear();
+        }
+        if (phonemeQueue.Count > 0) {
+          string currentSyl = phonemeQueue.Dequeue();
+          // Export splits "a [ka]" into lyrics/phonemes; reassemble the OpenUtau form.
+          lyric = (lyric.StartsWith('[') && lyric.EndsWith(']'))
+              ? $"[{currentSyl}]"
+              : $"{lyric} [{currentSyl}]";
+        }
+        lyric = SvpLyricsProcessor.Process(lyric, options);
         long length = tickOff - tickOn;
         list.Add(new ImportedNote {
           TickOn = tickOn,
@@ -296,8 +319,10 @@ namespace OpenUtau.Core.Format {
     }
 
     static SvpPitchProcessor.NoteVibrato BuildNoteVibrato(SvpNoteJson note, long tickOn, long length) {
+      // SV1 stores vibrato in attributes; SV2 mirrors them in systemAttributes.
+      var attrs = note.attributes ?? note.systemAttributes;
       double? Attr(string key) =>
-          note.attributes != null && note.attributes.TryGetValue(key, out var v) ? v : null;
+          attrs != null && attrs.TryGetValue(key, out var v) ? v : null;
       return new SvpPitchProcessor.NoteVibrato {
         NoteStartTick = tickOn,
         NoteLengthTick = length,
@@ -308,6 +333,26 @@ namespace OpenUtau.Core.Format {
         PhaseRad = Attr("pF0Vbr"),
         FrequencyHz = Attr("fF0Vbr"),
       };
+    }
+
+    /// <summary>
+    /// Inverse of <c>SVPWriter.BuildSystemAttributes</c>: SynthV vibrato fields → UVibrato.
+    /// </summary>
+    static void ApplyNoteVibrato(
+        UNote note, SvpPitchProcessor.NoteVibrato vbr, UProject project, int partPosition) {
+      double depthSemi = vbr.DepthSemitone ?? 0;
+      if (depthSemi <= 0) {
+        note.vibrato.length = 0;
+        return;
+      }
+      note.vibrato.depth = (float)(depthSemi * 100.0);
+      double freq = vbr.FrequencyHz ?? 5.5;
+      note.vibrato.period = (float)(1000.0 / freq);
+      double noteMs = project.timeAxis.TickPosToMsPos(partPosition + note.End)
+          - project.timeAxis.TickPosToMsPos(partPosition + note.position);
+      double noteSec = Math.Max(0.001, noteMs / 1000.0);
+      double vbrStart = vbr.VibratoStartSec ?? 0.25;
+      note.vibrato.length = (float)Math.Max(0, Math.Min(100.0, ((noteSec - vbrStart) / noteSec) * 100.0));
     }
 
     static SvpPitchProcessor.DefaultVibrato? BuildDefaultVibrato(SvpRefJson? reference) {
