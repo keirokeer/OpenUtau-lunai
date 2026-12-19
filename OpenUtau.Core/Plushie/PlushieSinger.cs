@@ -35,51 +35,62 @@ namespace OpenUtau.Core.Plushie {
         public override IList<USubbank> Subbanks => subbanks;
         public override IList<UOto> Otos => otos;
 
-        public PlushieBank Bank { get; private set; }
+        /// <summary>
+        /// Full bank (phoneme matrices index). Loaded lazily on first access —
+        /// singer discovery only needs character.yaml + phonemes.txt.
+        /// </summary>
+        public PlushieBank Bank {
+            get {
+                EnsureBankLoaded();
+                return bank;
+            }
+            private set => bank = value;
+        }
 
         readonly Voicebank voicebank;
         readonly List<string> errors = new List<string>();
         readonly List<USubbank> subbanks = new List<USubbank>();
         readonly List<UOto> otos = new List<UOto>();
+        readonly object bankLock = new object();
+        PlushieBank bank;
         byte[] avatarData;
 
         public PlushieSinger(Voicebank voicebank) {
             this.voicebank = voicebank;
             found = true;
             try {
-                Bank = PlushieBank.Load(Location);
                 LoadSubbanks();
-                foreach (var phone in Bank.Phonemes.Keys.OrderBy(x => x, StringComparer.Ordinal)) {
-                    otos.Add(UOto.OfDummy(phone));
-                }
+                LoadLightOtos();
                 if (Avatar != null && File.Exists(Avatar)) {
                     avatarData = File.ReadAllBytes(Avatar);
                 }
+                // Ready for track attach / singer list. Heavy PlushieBank.Load waits
+                // until Bank is accessed (render / suggestions / phonemizer).
                 loaded = true;
             } catch (Exception e) {
                 errors.Add(e.Message);
                 Log.Error(e, "Failed to load Plushie singer {Id}", Id);
-                Bank = new PlushieBank();
+                bank = new PlushieBank();
                 loaded = false;
             }
         }
 
         public override void EnsureLoaded() {
-            if (Loaded) {
+            if (!Loaded) {
+                Reload();
                 return;
             }
-            Reload();
+            EnsureBankLoaded();
         }
 
         public override void Reload() {
             try {
                 voicebank.Reload();
-                Bank = PlushieBank.Load(Location);
-                LoadSubbanks();
-                otos.Clear();
-                foreach (var phone in Bank.Phonemes.Keys.OrderBy(x => x, StringComparer.Ordinal)) {
-                    otos.Add(UOto.OfDummy(phone));
+                lock (bankLock) {
+                    bank = PlushieBank.Load(Location);
                 }
+                LoadSubbanks();
+                RebuildOtosFromBank();
                 errors.Clear();
                 loaded = true;
             } catch (Exception e) {
@@ -87,6 +98,83 @@ namespace OpenUtau.Core.Plushie {
                 errors.Add(e.Message);
                 Log.Error(e, "Failed to reload Plushie singer {Id}", Id);
                 loaded = false;
+            }
+        }
+
+        void EnsureBankLoaded() {
+            if (bank != null) {
+                return;
+            }
+            lock (bankLock) {
+                if (bank != null) {
+                    return;
+                }
+                try {
+                    bank = PlushieBank.Load(Location);
+                    RebuildOtosFromBank();
+                } catch (Exception e) {
+                    errors.Add(e.Message);
+                    Log.Error(e, "Failed to load Plushie bank {Id}", Id);
+                    bank = new PlushieBank();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Cheap phone list for singer discovery — phonemes.txt only, no meta/bin I/O.
+        /// </summary>
+        void LoadLightOtos() {
+            otos.Clear();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            string txt = Path.Combine(Location, "phonemes.txt");
+            if (File.Exists(txt)) {
+                foreach (var raw in File.ReadAllLines(txt)) {
+                    var line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith("#")) {
+                        continue;
+                    }
+                    int sep = line.IndexOfAny(new[] { '\t', ' ', ',' });
+                    string phone = sep > 0 ? line.Substring(0, sep).Trim() : line;
+                    if (phone.Length == 0 || !seen.Add(phone)) {
+                        continue;
+                    }
+                    otos.Add(UOto.OfDummy(phone));
+                }
+                return;
+            }
+            // Fallback when phonemes.txt is missing: read phoneme keys from meta only.
+            string dir = Path.Combine(Location, "phonemes");
+            if (!Directory.Exists(dir)) {
+                return;
+            }
+            foreach (var meta in Directory.EnumerateFiles(dir, "*.meta.json")) {
+                string name = Path.GetFileName(meta);
+                if (name.Contains("__p", StringComparison.Ordinal)
+                    || name.Contains("__e", StringComparison.Ordinal)) {
+                    continue;
+                }
+                string phone = null;
+                try {
+                    using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(meta));
+                    if (doc.RootElement.TryGetProperty("phoneme", out var pe)) {
+                        phone = pe.GetString();
+                    }
+                } catch {
+                    // ignore broken meta
+                }
+                if (!string.IsNullOrEmpty(phone) && seen.Add(phone)) {
+                    otos.Add(UOto.OfDummy(phone));
+                }
+            }
+        }
+
+        void RebuildOtosFromBank() {
+            if (bank?.Phonemes == null) {
+                return;
+            }
+            otos.Clear();
+            foreach (var phone in bank.Phonemes.Keys.OrderBy(x => x, StringComparer.Ordinal)) {
+                otos.Add(UOto.OfDummy(phone));
             }
         }
 
@@ -120,9 +208,10 @@ namespace OpenUtau.Core.Plushie {
         }
 
         public override Dictionary<string, UOto> GetSuggestions(string text, bool isAlias) {
+            EnsureBankLoaded();
             bool all = string.IsNullOrEmpty(text);
             string q = text?.ToLowerInvariant() ?? string.Empty;
-            return Bank.Phonemes.Keys
+            return bank.Phonemes.Keys
                 .Where(k => all || k.Contains(q, StringComparison.OrdinalIgnoreCase))
                 .ToDictionary(k => k, k => UOto.OfDummy(k));
         }

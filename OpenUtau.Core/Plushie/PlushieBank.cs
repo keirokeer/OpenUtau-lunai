@@ -32,6 +32,17 @@ namespace OpenUtau.Core.Plushie {
         string apPath;
         string melPath;
         string harmPath;
+        // Pack v2 blob slices (lazy seek); when set, paths above are unused.
+        string blobPath;
+        string blobDtype = "f32";
+        long spOffset = -1;
+        int spNBytes;
+        long apOffset = -1;
+        int apNBytes;
+        long melOffset = -1;
+        int melNBytes;
+        long harmOffset = -1;
+        int harmNBytes;
         double[] sp;
         double[] ap;
         double[] harmonicSp;
@@ -112,11 +123,58 @@ namespace OpenUtau.Core.Plushie {
             };
         }
 
+        /// <summary>Lazy stub backed by a pack v2 blob slice.</summary>
+        public static PlushiePhonemePrototype FromBlob(
+                string phoneme, string type, bool stretch, double naturalMs, double burstMs,
+                double releaseFrac, bool unvoiced, double baseF0,
+                string blobFile, string dtype,
+                (long offset, int nbytes)? spSlice,
+                (long offset, int nbytes)? apSlice,
+                (long offset, int nbytes)? melSlice,
+                (long offset, int nbytes)? harmSlice,
+                int framesHint, int spBinsHint, int melBinsHint) {
+            var p = new PlushiePhonemePrototype {
+                Phoneme = phoneme,
+                Type = type,
+                Stretch = stretch,
+                NaturalDurationMs = naturalMs,
+                BurstDurationMs = burstMs,
+                ReleaseFraction = releaseFrac,
+                Unvoiced = unvoiced,
+                BaseF0Hz = baseF0,
+                blobPath = blobFile,
+                blobDtype = string.IsNullOrEmpty(dtype) ? "f32" : dtype,
+                framesHint = Math.Max(1, framesHint),
+                spBinsHint = Math.Max(0, spBinsHint),
+                melBinsHint = Math.Max(0, melBinsHint),
+            };
+            if (spSlice.HasValue) {
+                p.spOffset = spSlice.Value.offset;
+                p.spNBytes = spSlice.Value.nbytes;
+            }
+            if (apSlice.HasValue) {
+                p.apOffset = apSlice.Value.offset;
+                p.apNBytes = apSlice.Value.nbytes;
+            }
+            if (melSlice.HasValue) {
+                p.melOffset = melSlice.Value.offset;
+                p.melNBytes = melSlice.Value.nbytes;
+            }
+            if (harmSlice.HasValue) {
+                p.harmOffset = harmSlice.Value.offset;
+                p.harmNBytes = harmSlice.Value.nbytes;
+            }
+            return p;
+        }
+
         void EnsureLoaded() {
             if (sp != null || mel != null) {
                 return;
             }
-            if (string.IsNullOrEmpty(spPath) && string.IsNullOrEmpty(melPath)) {
+            bool hasBlob = !string.IsNullOrEmpty(blobPath)
+                && (spOffset >= 0 || melOffset >= 0);
+            bool hasFiles = !string.IsNullOrEmpty(spPath) || !string.IsNullOrEmpty(melPath);
+            if (!hasBlob && !hasFiles) {
                 return;
             }
             lock (loadLock) {
@@ -124,19 +182,43 @@ namespace OpenUtau.Core.Plushie {
                     return;
                 }
                 int loadedFrames = 0;
-                if (!string.IsNullOrEmpty(spPath) && File.Exists(spPath)
-                        && !string.IsNullOrEmpty(apPath) && File.Exists(apPath)) {
-                    sp = PlushieBank.ReadMatrix(spPath, out loadedFrames, out _);
-                    ap = PlushieBank.ReadMatrix(apPath, out _, out _);
-                }
-                if (!string.IsNullOrEmpty(melPath) && File.Exists(melPath)) {
-                    mel = PlushieBank.ReadMatrix(melPath, out int melFrames, out _);
-                    if (loadedFrames < 1) {
-                        loadedFrames = melFrames;
+                if (hasBlob) {
+                    int f = Math.Max(1, framesHint);
+                    if (spOffset >= 0 && spNBytes > 0 && apOffset >= 0 && apNBytes > 0) {
+                        int bins = Math.Max(1, spBinsHint);
+                        sp = PlushiePack.ReadBlobMatrix(blobPath, blobDtype, spOffset, spNBytes, f, bins);
+                        ap = PlushiePack.ReadBlobMatrix(blobPath, blobDtype, apOffset, apNBytes, f, bins);
+                        if (sp != null && sp.Length > 0) {
+                            loadedFrames = f;
+                        }
                     }
-                }
-                if (!string.IsNullOrEmpty(harmPath) && File.Exists(harmPath)) {
-                    harmonicSp = PlushieBank.ReadMatrix(harmPath, out _, out _);
+                    if (melOffset >= 0 && melNBytes > 0) {
+                        int bins = Math.Max(1, melBinsHint > 0 ? melBinsHint : 128);
+                        mel = PlushiePack.ReadBlobMatrix(blobPath, blobDtype, melOffset, melNBytes, f, bins);
+                        if (loadedFrames < 1 && mel != null && mel.Length > 0) {
+                            loadedFrames = f;
+                        }
+                    }
+                    if (harmOffset >= 0 && harmNBytes > 0) {
+                        int bins = Math.Max(1, spBinsHint);
+                        harmonicSp = PlushiePack.ReadBlobMatrix(
+                            blobPath, blobDtype, harmOffset, harmNBytes, f, bins);
+                    }
+                } else {
+                    if (!string.IsNullOrEmpty(spPath) && File.Exists(spPath)
+                            && !string.IsNullOrEmpty(apPath) && File.Exists(apPath)) {
+                        sp = PlushieBank.ReadMatrix(spPath, out loadedFrames, out _);
+                        ap = PlushieBank.ReadMatrix(apPath, out _, out _);
+                    }
+                    if (!string.IsNullOrEmpty(melPath) && File.Exists(melPath)) {
+                        mel = PlushieBank.ReadMatrix(melPath, out int melFrames, out _);
+                        if (loadedFrames < 1) {
+                            loadedFrames = melFrames;
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(harmPath) && File.Exists(harmPath)) {
+                        harmonicSp = PlushieBank.ReadMatrix(harmPath, out _, out _);
+                    }
                 }
                 if (loadedFrames > 0) {
                     frames = loadedFrames;
@@ -159,6 +241,13 @@ namespace OpenUtau.Core.Plushie {
 
         string spPath;
         string apPath;
+        string blobPath;
+        string blobDtype = "f32";
+        long spOffset = -1;
+        int spNBytes;
+        long apOffset = -1;
+        int apNBytes;
+        int spBinsHint;
         int framesHint = 16;
         double[] sp;
         double[] ap;
@@ -180,6 +269,36 @@ namespace OpenUtau.Core.Plushie {
                 apPath = apFile,
                 framesHint = Math.Max(2, framesHint),
             };
+        }
+
+        /// <summary>Lazy stub backed by a pack v2 blob slice.</summary>
+        public static PlushieTransition FromBlob(
+                string key, string cls, double leftMs, double rightMs, bool residual,
+                string blobFile, string dtype,
+                (long offset, int nbytes)? spSlice,
+                (long offset, int nbytes)? apSlice,
+                int framesHint, int spBinsHint, double f0CenterHz = 0) {
+            var t = new PlushieTransition {
+                Key = key,
+                Class = cls ?? "",
+                LeftMs = leftMs,
+                RightMs = rightMs,
+                IsResidual = residual,
+                F0CenterHz = f0CenterHz,
+                blobPath = blobFile,
+                blobDtype = string.IsNullOrEmpty(dtype) ? "f32" : dtype,
+                framesHint = Math.Max(2, framesHint),
+                spBinsHint = Math.Max(0, spBinsHint),
+            };
+            if (spSlice.HasValue) {
+                t.spOffset = spSlice.Value.offset;
+                t.spNBytes = spSlice.Value.nbytes;
+            }
+            if (apSlice.HasValue) {
+                t.apOffset = apSlice.Value.offset;
+                t.apNBytes = apSlice.Value.nbytes;
+            }
+            return t;
         }
 
         /// <summary>In-memory trajectory (e.g. soft-blended pitch bands).</summary>
@@ -205,6 +324,16 @@ namespace OpenUtau.Core.Plushie {
             }
             lock (loadLock) {
                 if (sp != null && ap != null) {
+                    return;
+                }
+                if (!string.IsNullOrEmpty(blobPath) && spOffset >= 0 && apOffset >= 0) {
+                    int f = Math.Max(2, framesHint);
+                    int bins = Math.Max(1, spBinsHint > 0 ? spBinsHint : 1025);
+                    sp = PlushiePack.ReadBlobMatrix(blobPath, blobDtype, spOffset, spNBytes, f, bins);
+                    ap = PlushiePack.ReadBlobMatrix(blobPath, blobDtype, apOffset, apNBytes, f, bins);
+                    if (sp != null && sp.Length > 0) {
+                        frames = f;
+                    }
                     return;
                 }
                 if (string.IsNullOrEmpty(spPath) || string.IsNullOrEmpty(apPath)) {
@@ -249,10 +378,10 @@ namespace OpenUtau.Core.Plushie {
         public int SampleRate { get; private set; } = 44100;
         public double FramePeriodMs { get; private set; } = 5.0;
         public int FftSize { get; private set; } = 2048;
-        public int SpBins { get; private set; }
-        public int MelBins { get; private set; } = 128;
+        public int SpBins { get; internal set; }
+        public int MelBins { get; internal set; } = 128;
         /// <summary>"world" (SP/AP) or "mel" (ln-mel prototypes).</summary>
-        public string FeatureFormat { get; private set; } = "world";
+        public string FeatureFormat { get; internal set; } = "world";
         public bool IsMelFormat =>
             string.Equals(FeatureFormat, "mel", StringComparison.OrdinalIgnoreCase);
         public string Backend { get; private set; } = "worldline";
@@ -262,6 +391,8 @@ namespace OpenUtau.Core.Plushie {
         public string NhvModel { get; private set; } = PlushieNhvModel.IdV33;
         /// <summary>Path to units/index.json when present (phase-4).</summary>
         public string UnitsIndexPath { get; private set; }
+        /// <summary>Plushie engine generation (v3 = pack + 6-band banks, no postfilter).</summary>
+        public int EngineVersion { get; internal set; } = 3;
         public double TransitionLeftMs { get; private set; } = 40.0;
         public double TransitionRightMs { get; private set; } = 40.0;
         public int TransitionFrames { get; private set; } = 16;
@@ -287,9 +418,54 @@ namespace OpenUtau.Core.Plushie {
         readonly Dictionary<string, Dictionary<string, PlushieTransition>> colorTransitions =
             new Dictionary<string, Dictionary<string, PlushieTransition>>(StringComparer.OrdinalIgnoreCase);
         readonly List<string> colorIds = new List<string>();
+        /// <summary>Color packs not yet indexed; loaded on first TryResolveColor.
+        /// Value is either a loose color directory or a pack catalog .json path.</summary>
+        readonly Dictionary<string, string> pendingColorDirs =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        readonly object colorLoadLock = new object();
+        string singerLocation;
+
+        internal Dictionary<string, PlushiePhonemePrototype> PhonemesMutable => phonemes;
+        internal Dictionary<string, PlushieTransition> TransitionsMutable => transitions;
+        internal Dictionary<string, PlushieTransition> ClassTransitionsMutable => classTransitions;
+        internal int PendingColorCount => pendingColorDirs.Count;
+
+        internal void RegisterPendingColorPack(string colorId, string catalogOrDir) {
+            if (string.IsNullOrEmpty(colorId) || string.IsNullOrEmpty(catalogOrDir)) {
+                return;
+            }
+            if (colorPhonemes.ContainsKey(colorId) || pendingColorDirs.ContainsKey(colorId)) {
+                return;
+            }
+            pendingColorDirs[colorId] = catalogOrDir;
+            if (!colorIds.Exists(id => string.Equals(id, colorId, StringComparison.OrdinalIgnoreCase))) {
+                colorIds.Add(colorId);
+            }
+        }
+
+        internal void SetColorPhonemes(string colorId, Dictionary<string, PlushiePhonemePrototype> dict) {
+            colorPhonemes[colorId] = dict;
+        }
+
+        internal void SetColorTransitions(string colorId, Dictionary<string, PlushieTransition> dict) {
+            colorTransitions[colorId] = dict;
+        }
+
+        internal void SetTransitionTiming(double leftMs, double rightMs, int frames) {
+            TransitionLeftMs = leftMs;
+            TransitionRightMs = rightMs;
+            if (frames > 1) {
+                TransitionFrames = frames;
+            }
+        }
+
+        internal void SetTransitionsResidual(bool residual) {
+            TransitionsAreResidual = residual;
+        }
 
         public static PlushieBank Load(string singerLocation) {
             var bank = new PlushieBank();
+            bank.singerLocation = singerLocation;
             var yamlPath = Path.Combine(singerLocation, "plushie.yaml");
             var metaPath = Path.Combine(singerLocation, "meta.json");
             if (File.Exists(metaPath)) {
@@ -318,6 +494,10 @@ namespace OpenUtau.Core.Plushie {
                         bank.Vocoder = t.Substring("vocoder:".Length).Trim().Trim('"');
                     } else if (t.StartsWith("nhv_model:")) {
                         bank.NhvModel = t.Substring("nhv_model:".Length).Trim().Trim('"');
+                    } else if (t.StartsWith("engine_version:")) {
+                        if (int.TryParse(t.Substring("engine_version:".Length).Trim(), out int engVer)) {
+                            bank.EngineVersion = engVer;
+                        }
                     } else if (t.StartsWith("format:") || t.StartsWith("feature_format:")) {
                         int colon = t.IndexOf(':');
                         bank.FeatureFormat = t.Substring(colon + 1).Trim().Trim('"');
@@ -327,12 +507,28 @@ namespace OpenUtau.Core.Plushie {
                 }
             }
 
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            // Prefer pack v2 (few catalog JSON + blobs) over loose thousands-of-files tree.
+            if (PlushiePack.TryLoad(bank, singerLocation)) {
+                string unitsIdxPack = Path.Combine(singerLocation, "units", "index.json");
+                if (File.Exists(unitsIdxPack)) {
+                    bank.UnitsIndexPath = unitsIdxPack;
+                }
+                Serilog.Log.Information(
+                    "Plushie bank load {Loc}: pack v2 total={TotalMs}ms ({PhoneCount} phones, {ColorCount} colors deferred)",
+                    singerLocation, sw.ElapsedMilliseconds,
+                    bank.phonemes.Count, bank.pendingColorDirs.Count);
+                return bank;
+            }
+
             LoadPhonemes(bank, bank.phonemes, Path.Combine(singerLocation, "phonemes"));
-            ApplyMergedPhonemeAliases(bank, bank.phonemes, singerLocation);
-            // Temporary: map missing en/ja phones onto similar ru/ (not build-time merge).
-            ApplyCrossLingualFallbacks(bank.phonemes);
+            long phonemesMs = sw.ElapsedMilliseconds;
+            ApplyPhonemeAliases(bank, bank.phonemes, singerLocation, colorId: null);
+            long aliasesMs = sw.ElapsedMilliseconds;
             LoadColorPacks(bank, singerLocation);
+            long colorsMs = sw.ElapsedMilliseconds;
             LoadTransitions(bank, singerLocation);
+            long transitionsMs = sw.ElapsedMilliseconds;
             string unitsIdx = Path.Combine(singerLocation, "units", "index.json");
             if (File.Exists(unitsIdx)) {
                 bank.UnitsIndexPath = unitsIdx;
@@ -348,6 +544,16 @@ namespace OpenUtau.Core.Plushie {
                     }
                 }
             }
+            Serilog.Log.Information(
+                "Plushie bank load {Loc}: phonemes={PhonemesMs}ms aliases={AliasesMs}ms colors={ColorsMs}ms transitions={TransMs}ms total={TotalMs}ms ({PhoneCount} phones, {ColorCount} colors deferred)",
+                singerLocation,
+                phonemesMs,
+                aliasesMs - phonemesMs,
+                colorsMs - aliasesMs,
+                transitionsMs - colorsMs,
+                sw.ElapsedMilliseconds,
+                bank.phonemes.Count,
+                bank.pendingColorDirs.Count);
             return bank;
         }
 
@@ -382,21 +588,91 @@ namespace OpenUtau.Core.Plushie {
                 }
                 ordered.Sort(StringComparer.OrdinalIgnoreCase);
             }
+            // Only register color ids + dirs here. Full meta/bin indexing is deferred
+            // until the color is first used (TryResolveColor) — avoids ~1–2s × N colors
+            // on every singer attach.
             foreach (var id in ordered) {
                 var dir = Path.Combine(colorsRoot, id);
-                if (!Directory.Exists(dir) || bank.colorPhonemes.ContainsKey(id)) {
+                if (!Directory.Exists(dir)
+                        || bank.colorPhonemes.ContainsKey(id)
+                        || bank.pendingColorDirs.ContainsKey(id)
+                        || bank.colorIds.Contains(id)) {
                     continue;
+                }
+                bool hasMeta = false;
+                foreach (var _ in Directory.EnumerateFiles(dir, "*.meta.json")) {
+                    hasMeta = true;
+                    break;
+                }
+                if (!hasMeta) {
+                    continue;
+                }
+                bank.pendingColorDirs[id] = dir;
+                bank.colorIds.Add(id);
+            }
+            if (bank.pendingColorDirs.Count > 0) {
+                Serilog.Log.Debug(
+                    "Plushie colors: deferred load of {Count} packs ({Ids})",
+                    bank.pendingColorDirs.Count,
+                    string.Join(", ", bank.pendingColorDirs.Keys));
+            }
+        }
+
+        void EnsureColorLoaded(string colorId) {
+            if (string.IsNullOrEmpty(colorId)) {
+                return;
+            }
+            if (colorPhonemes.ContainsKey(colorId)) {
+                return;
+            }
+            string bare = colorId;
+            int slash = colorId.LastIndexOf('/');
+            if (slash >= 0 && slash < colorId.Length - 1) {
+                bare = colorId.Substring(slash + 1);
+            }
+            if (!string.Equals(bare, colorId, StringComparison.Ordinal)
+                    && colorPhonemes.ContainsKey(bare)) {
+                return;
+            }
+            lock (colorLoadLock) {
+                if (colorPhonemes.ContainsKey(colorId)
+                        || colorPhonemes.ContainsKey(bare)) {
+                    return;
+                }
+                string id = pendingColorDirs.ContainsKey(colorId)
+                    ? colorId
+                    : (pendingColorDirs.ContainsKey(bare) ? bare : null);
+                if (id == null) {
+                    return;
+                }
+                string path = pendingColorDirs[id];
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                pendingColorDirs.Remove(id);
+                // Pack v2: pending value is a *.catalog.json path.
+                if (path.EndsWith(".catalog.json", StringComparison.OrdinalIgnoreCase)
+                        || path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                            && path.IndexOf($"{Path.DirectorySeparatorChar}pack{Path.DirectorySeparatorChar}",
+                                StringComparison.OrdinalIgnoreCase) >= 0) {
+                    PlushiePack.LoadColorCatalog(this, id, path);
+                    colorPhonemes.TryGetValue(id, out var packed);
+                    Serilog.Log.Debug(
+                        "Plushie color {Id}: pack-loaded {Count} phonemes in {Ms}ms",
+                        id, packed?.Count ?? 0, sw.ElapsedMilliseconds);
+                    return;
                 }
                 var dict = new Dictionary<string, PlushiePhonemePrototype>(StringComparer.Ordinal);
-                LoadPhonemes(bank, dict, dir);
-                ApplyMergedPhonemeAliases(bank, dict, singerLocation);
-                ApplyCrossLingualFallbacks(dict);
+                LoadPhonemes(this, dict, path);
+                ApplyPhonemeAliases(this, dict, singerLocation, colorId: id);
                 if (dict.Count == 0) {
-                    continue;
+                    Serilog.Log.Debug(
+                        "Plushie color {Id}: empty after load ({Ms}ms)", id, sw.ElapsedMilliseconds);
+                    return;
                 }
-                bank.colorPhonemes[id] = dict;
-                bank.colorIds.Add(id);
-                LoadColorTransitions(bank, id, dir);
+                colorPhonemes[id] = dict;
+                LoadColorTransitions(this, id, path);
+                Serilog.Log.Debug(
+                    "Plushie color {Id}: loaded {Count} phonemes in {Ms}ms",
+                    id, dict.Count, sw.ElapsedMilliseconds);
             }
         }
 
@@ -409,12 +685,16 @@ namespace OpenUtau.Core.Plushie {
             if (string.IsNullOrEmpty(colorId) || string.IsNullOrEmpty(phoneme)) {
                 return false;
             }
+            EnsureColorLoaded(colorId);
             if (!colorPhonemes.TryGetValue(colorId, out var pack) || pack == null) {
                 // Accept bare suffix without path prefixes (embeds/heavy → heavy).
                 string bare = colorId;
                 int slash = colorId.LastIndexOf('/');
                 if (slash >= 0 && slash < colorId.Length - 1) {
                     bare = colorId.Substring(slash + 1);
+                }
+                if (!string.Equals(bare, colorId, StringComparison.Ordinal)) {
+                    EnsureColorLoaded(bare);
                 }
                 if (!colorPhonemes.TryGetValue(bare, out pack) || pack == null) {
                     return false;
@@ -438,7 +718,7 @@ namespace OpenUtau.Core.Plushie {
                 || s.Equals("main", StringComparison.OrdinalIgnoreCase)) {
                 return null;
             }
-            if (colorPhonemes.ContainsKey(s)) {
+            if (colorPhonemes.ContainsKey(s) || pendingColorDirs.ContainsKey(s)) {
                 return s;
             }
             foreach (var id in colorIds) {
@@ -479,13 +759,27 @@ namespace OpenUtau.Core.Plushie {
             if (!Directory.Exists(phonemeDir) || target == null) {
                 return;
             }
-            foreach (var metaPath in Directory.GetFiles(phonemeDir, "*.meta.json")) {
-                var stem = Path.GetFileName(metaPath);
-                stem = stem.Substring(0, stem.Length - ".meta.json".Length);
+            // One directory listing + HashSet lookups beats hundreds of File.Exists /
+            // GetFiles passes (slow under AV on large singer folders).
+            var fileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var metaNames = new List<string>();
+            foreach (var path in Directory.EnumerateFiles(phonemeDir)) {
+                string name = Path.GetFileName(path);
+                fileNames.Add(name);
+                if (name.EndsWith(".meta.json", StringComparison.OrdinalIgnoreCase)) {
+                    metaNames.Add(name);
+                }
+            }
+            bool HasFile(string name) => fileNames.Contains(name);
+            int metasLoaded = 0;
+
+            foreach (var metaName in metaNames) {
+                var stem = metaName.Substring(0, metaName.Length - ".meta.json".Length);
                 // Skip variant-only meta if any (we only write base stem.meta.json).
                 if (stem.Contains("__p") || stem.Contains("__e")) {
                     continue;
                 }
+                string metaPath = Path.Combine(phonemeDir, metaName);
                 string phoneme;
                 string type;
                 bool stretch;
@@ -495,9 +789,13 @@ namespace OpenUtau.Core.Plushie {
                 bool unvoiced;
                 string defaultVariant = null;
                 string variantKind = "pitch";
+                int metaFrames = 0;
+                int metaSpBins = 0;
+                int metaMelBins = 0;
                 var variantSpecs = new List<(string id, string suffix, double f0)>();
 
-                using (var doc = JsonDocument.Parse(File.ReadAllText(metaPath))) {
+                using (var fs = File.OpenRead(metaPath))
+                using (var doc = JsonDocument.Parse(fs)) {
                     var root = doc.RootElement;
                     phoneme = root.TryGetProperty("phoneme", out var pe)
                         ? pe.GetString()
@@ -514,11 +812,19 @@ namespace OpenUtau.Core.Plushie {
                     if (root.TryGetProperty("fft_size", out var fft)) {
                         bank.FftSize = fft.GetInt32();
                     }
-                    if (root.TryGetProperty("sp_bins", out var bins)) {
-                        bank.SpBins = bins.GetInt32();
+                    if (root.TryGetProperty("frames", out var frEl)) {
+                        metaFrames = frEl.GetInt32();
                     }
-                    if (root.TryGetProperty("file_stem", out var fs)) {
-                        stem = fs.GetString() ?? stem;
+                    if (root.TryGetProperty("sp_bins", out var bins)) {
+                        metaSpBins = bins.GetInt32();
+                        bank.SpBins = metaSpBins;
+                    }
+                    if (root.TryGetProperty("mel_bins", out var mb)) {
+                        metaMelBins = mb.GetInt32();
+                        bank.MelBins = metaMelBins;
+                    }
+                    if (root.TryGetProperty("file_stem", out var fsEl)) {
+                        stem = fsEl.GetString() ?? stem;
                     }
                     defaultVariant = root.TryGetProperty("default_variant", out var dv) ? dv.GetString() : null;
                     if (root.TryGetProperty("variants", out var vars) && vars.ValueKind == JsonValueKind.Array) {
@@ -538,31 +844,52 @@ namespace OpenUtau.Core.Plushie {
                 var loaded = new List<PlushiePhonemePrototype>();
                 PlushiePhonemePrototype primary = null;
                 foreach (var (id, suffix, f0Hint) in variantSpecs) {
-                    var spPath = Path.Combine(phonemeDir, stem + suffix + ".sp.bin");
-                    var apPath = Path.Combine(phonemeDir, stem + suffix + ".ap.bin");
-                    var melPath = Path.Combine(phonemeDir, stem + suffix + ".mel.bin");
-                    var harmPath = Path.Combine(phonemeDir, stem + suffix + ".hsp.bin");
-                    bool hasWorld = File.Exists(spPath) && File.Exists(apPath);
-                    bool hasMel = File.Exists(melPath);
+                    string spName = stem + suffix + ".sp.bin";
+                    string apName = stem + suffix + ".ap.bin";
+                    string melName = stem + suffix + ".mel.bin";
+                    string harmName = stem + suffix + ".hsp.bin";
+                    bool hasWorld = HasFile(spName) && HasFile(apName);
+                    bool hasMel = HasFile(melName);
                     if (!hasWorld && !hasMel) {
                         continue;
                     }
+                    var spPath = hasWorld ? Path.Combine(phonemeDir, spName) : null;
+                    var apPath = hasWorld ? Path.Combine(phonemeDir, apName) : null;
+                    var melPath = hasMel ? Path.Combine(phonemeDir, melName) : null;
+                    var harmPath = HasFile(harmName) ? Path.Combine(phonemeDir, harmName) : null;
                     int frames = 0, spCols = 0, melCols = 0;
-                    if (hasWorld) {
-                        if (!PeekMatrixHeader(spPath, out frames, out spCols) || frames < 1) {
-                            continue;
+                    // Prefer dimensions from meta.json — avoid opening every .bin header.
+                    bool trustMeta = metaFrames > 0
+                        && (metaSpBins > 0 || metaMelBins > 0)
+                        && string.IsNullOrEmpty(suffix);
+                    if (trustMeta) {
+                        frames = metaFrames;
+                        spCols = hasWorld ? metaSpBins : 0;
+                        melCols = hasMel ? (metaMelBins > 0 ? metaMelBins : bank.MelBins) : 0;
+                        if (hasWorld && spCols > 0) {
+                            bank.SpBins = spCols;
                         }
-                        bank.SpBins = spCols;
-                    }
-                    if (hasMel) {
-                        if (PeekMatrixHeader(melPath, out int melFrames, out melCols) && melFrames > 0) {
-                            if (frames < 1) {
-                                frames = melFrames;
-                            }
+                        if (hasMel && melCols > 0) {
                             bank.MelBins = melCols;
                             bank.FeatureFormat = "mel";
-                        } else if (!hasWorld) {
-                            continue;
+                        }
+                    } else {
+                        if (hasWorld) {
+                            if (!PeekMatrixHeader(spPath, out frames, out spCols) || frames < 1) {
+                                continue;
+                            }
+                            bank.SpBins = spCols;
+                        }
+                        if (hasMel) {
+                            if (PeekMatrixHeader(melPath, out int melFrames, out melCols) && melFrames > 0) {
+                                if (frames < 1) {
+                                    frames = melFrames;
+                                }
+                                bank.MelBins = melCols;
+                                bank.FeatureFormat = "mel";
+                            } else if (!hasWorld) {
+                                continue;
+                            }
                         }
                     }
                     if (frames < 1) {
@@ -572,8 +899,7 @@ namespace OpenUtau.Core.Plushie {
                         phoneme, type, stretch,
                         Math.Max(15.0, naturalMs), Math.Max(10.0, burstMs),
                         Math.Clamp(releaseFrac, 0, 0.95), unvoiced, f0Hint,
-                        hasWorld ? spPath : null, hasWorld ? apPath : null,
-                        hasMel ? melPath : null, File.Exists(harmPath) ? harmPath : null,
+                        spPath, apPath, melPath, harmPath,
                         frames, spCols, melCols);
                     loaded.Add(proto);
                     if (string.IsNullOrEmpty(suffix) || id == defaultVariant || primary == null) {
@@ -583,18 +909,25 @@ namespace OpenUtau.Core.Plushie {
 
                 // Legacy: no meta variants, just stem.sp.bin
                 if (loaded.Count == 0) {
-                    var spPath = Path.Combine(phonemeDir, stem + ".sp.bin");
-                    var apPath = Path.Combine(phonemeDir, stem + ".ap.bin");
-                    if (!File.Exists(spPath)) {
+                    string spName = stem + ".sp.bin";
+                    string apName = stem + ".ap.bin";
+                    if (!HasFile(spName)) {
                         continue;
                     }
-                    if (!File.Exists(apPath)) {
-                        apPath = Path.Combine(phonemeDir, FromFileStem(stem) + ".ap.bin");
-                        if (!File.Exists(apPath)) {
+                    if (!HasFile(apName)) {
+                        apName = FromFileStem(stem) + ".ap.bin";
+                        if (!HasFile(apName)) {
                             continue;
                         }
                     }
-                    if (!PeekMatrixHeader(spPath, out int frames, out int cols) || frames < 1) {
+                    var spPath = Path.Combine(phonemeDir, spName);
+                    var apPath = Path.Combine(phonemeDir, apName);
+                    int frames;
+                    int cols;
+                    if (metaFrames > 0 && metaSpBins > 0) {
+                        frames = metaFrames;
+                        cols = metaSpBins;
+                    } else if (!PeekMatrixHeader(spPath, out frames, out cols) || frames < 1) {
                         continue;
                     }
                     bank.SpBins = cols;
@@ -615,6 +948,7 @@ namespace OpenUtau.Core.Plushie {
                     p.VariantKind = variantKind;
                 }
                 target[phoneme] = primary;
+                metasLoaded++;
                 // Also index bare / ru/ aliases for Russian keys.
                 var bare = Bare(phoneme);
                 if (phoneme.StartsWith("ru/", StringComparison.Ordinal) && !target.ContainsKey(bare)) {
@@ -622,10 +956,15 @@ namespace OpenUtau.Core.Plushie {
                 }
             }
 
-            // Orphan legacy *.sp.bin without meta (skip pitch/exemplar variant stems).
-            foreach (var spPath in Directory.GetFiles(phonemeDir, "*.sp.bin")) {
-                var name = Path.GetFileName(spPath);
-                var stem = name.Substring(0, name.Length - ".sp.bin".Length);
+            // Orphan legacy *.sp.bin without meta — only when folder has no metas.
+            if (metasLoaded > 0) {
+                return;
+            }
+            foreach (var spName in fileNames) {
+                if (!spName.EndsWith(".sp.bin", StringComparison.OrdinalIgnoreCase)) {
+                    continue;
+                }
+                var stem = spName.Substring(0, spName.Length - ".sp.bin".Length);
                 if (stem.Contains("__p") || stem.Contains("__e")) {
                     continue;
                 }
@@ -633,13 +972,15 @@ namespace OpenUtau.Core.Plushie {
                 if (target.ContainsKey(phoneme)) {
                     continue;
                 }
-                if (File.Exists(Path.Combine(phonemeDir, stem + ".meta.json"))) {
+                if (HasFile(stem + ".meta.json")) {
                     continue;
                 }
-                var apPath = Path.Combine(phonemeDir, stem + ".ap.bin");
-                if (!File.Exists(apPath)) {
+                string apName = stem + ".ap.bin";
+                if (!HasFile(apName)) {
                     continue;
                 }
+                var spPath = Path.Combine(phonemeDir, spName);
+                var apPath = Path.Combine(phonemeDir, apName);
                 if (!PeekMatrixHeader(spPath, out int frames, out int cols) || frames < 1) {
                     continue;
                 }
@@ -877,6 +1218,7 @@ namespace OpenUtau.Core.Plushie {
         }
 
         bool TryResolveColorTransitionDict(string colorId, out Dictionary<string, PlushieTransition> dict) {
+            EnsureColorLoaded(colorId);
             if (colorTransitions.TryGetValue(colorId, out dict) && dict != null) {
                 return true;
             }
@@ -884,6 +1226,9 @@ namespace OpenUtau.Core.Plushie {
             int slash = colorId.LastIndexOf('/');
             if (slash >= 0 && slash < colorId.Length - 1) {
                 bare = colorId.Substring(slash + 1);
+            }
+            if (!string.Equals(bare, colorId, StringComparison.Ordinal)) {
+                EnsureColorLoaded(bare);
             }
             return colorTransitions.TryGetValue(bare, out dict) && dict != null;
         }
@@ -1152,6 +1497,17 @@ namespace OpenUtau.Core.Plushie {
             }
         }
 
+        static bool ParseYamlBool(string raw) {
+            if (string.IsNullOrWhiteSpace(raw)) {
+                return false;
+            }
+            raw = raw.Trim().Trim('"');
+            return raw.Equals("true", StringComparison.OrdinalIgnoreCase)
+                || raw.Equals("yes", StringComparison.OrdinalIgnoreCase)
+                || raw.Equals("1", StringComparison.OrdinalIgnoreCase)
+                || raw.Equals("on", StringComparison.OrdinalIgnoreCase);
+        }
+
         static void ApplyJson(PlushieBank bank, JsonElement root) {
             if (root.TryGetProperty("sample_rate", out var sr)) {
                 bank.SampleRate = sr.GetInt32();
@@ -1176,6 +1532,10 @@ namespace OpenUtau.Core.Plushie {
             }
             if (root.TryGetProperty("nhv_model", out var nhv)) {
                 bank.NhvModel = nhv.GetString() ?? bank.NhvModel;
+            }
+            if (root.TryGetProperty("engine_version", out var engVer)
+                    && engVer.TryGetInt32(out int ev)) {
+                bank.EngineVersion = ev;
             }
             if (root.TryGetProperty("format", out var fmt)) {
                 bank.FeatureFormat = fmt.GetString() ?? bank.FeatureFormat;
@@ -1438,6 +1798,127 @@ namespace OpenUtau.Core.Plushie {
                 u = Math.Clamp(1.0 - primary.ReleaseFraction * 0.5, 0.5, 0.95);
             }
             SampleContourBlended(primary, f0Hz, u, spBins, out spRow, out apRow);
+        }
+
+        /// <summary>
+        /// Prefer a baked phoneme_aliases.json (written at pack/build time). Falls
+        /// back to runtime merged_phoneme_groups + cross-lingual mapping, then
+        /// writes the bake file so the next open skips the work.
+        /// </summary>
+        static void ApplyPhonemeAliases(
+                PlushieBank bank,
+                Dictionary<string, PlushiePhonemePrototype> target,
+                string singerLocation,
+                string colorId) {
+            if (target == null || target.Count == 0) {
+                return;
+            }
+            if (TryApplyBakedAliases(target, singerLocation, colorId)) {
+                return;
+            }
+            var primaryKeys = new HashSet<string>(target.Keys, StringComparer.Ordinal);
+            ApplyMergedPhonemeAliases(bank, target, singerLocation);
+            ApplyCrossLingualFallbacks(target);
+            TryWriteBakedAliases(target, primaryKeys, singerLocation, colorId);
+        }
+
+        static string AliasesBakePath(string singerLocation, string colorId) {
+            if (!string.IsNullOrEmpty(colorId)) {
+                return Path.Combine(
+                    singerLocation, "phonemes", "colors", colorId, "phoneme_aliases.json");
+            }
+            return Path.Combine(singerLocation, "phonemes", "phoneme_aliases.json");
+        }
+
+        /// <summary>
+        /// Baked map: alias phoneme → canonical phoneme already present as a real prototype.
+        /// </summary>
+        static bool TryApplyBakedAliases(
+                Dictionary<string, PlushiePhonemePrototype> target,
+                string singerLocation,
+                string colorId) {
+            string path = AliasesBakePath(singerLocation, colorId);
+            if (!File.Exists(path) && string.IsNullOrEmpty(colorId)) {
+                // Legacy location next to character.yaml
+                path = Path.Combine(singerLocation, "phoneme_aliases.json");
+            }
+            if (!File.Exists(path)) {
+                return false;
+            }
+            try {
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                if (!doc.RootElement.TryGetProperty("aliases", out var aliases)
+                    || aliases.ValueKind != JsonValueKind.Object) {
+                    return false;
+                }
+                int added = 0;
+                foreach (var prop in aliases.EnumerateObject()) {
+                    string alias = prop.Name;
+                    string canonical = prop.Value.GetString();
+                    if (string.IsNullOrEmpty(alias) || string.IsNullOrEmpty(canonical)
+                        || target.ContainsKey(alias)) {
+                        continue;
+                    }
+                    if (TryResolveIn(target, canonical, out var proto) && proto != null) {
+                        target[alias] = proto;
+                        added++;
+                    }
+                }
+                Serilog.Log.Debug(
+                    "Plushie baked aliases: applied {Count} from {Path}", added, path);
+                return true;
+            } catch (Exception e) {
+                Serilog.Log.Warning(e, "Failed to read baked aliases {Path}", path);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Persist alias→canonical map for keys that were added after primary LoadPhonemes.
+        /// </summary>
+        static void TryWriteBakedAliases(
+                Dictionary<string, PlushiePhonemePrototype> target,
+                HashSet<string> primaryKeys,
+                string singerLocation,
+                string colorId) {
+            try {
+                var protoToCanonical = new Dictionary<PlushiePhonemePrototype, string>();
+                foreach (var key in primaryKeys) {
+                    if (target.TryGetValue(key, out var proto) && proto != null
+                        && !protoToCanonical.ContainsKey(proto)) {
+                        protoToCanonical[proto] = key;
+                    }
+                }
+                var aliases = new SortedDictionary<string, string>(StringComparer.Ordinal);
+                foreach (var kv in target) {
+                    if (primaryKeys.Contains(kv.Key) || kv.Value == null) {
+                        continue;
+                    }
+                    if (protoToCanonical.TryGetValue(kv.Value, out var canon)
+                        && !string.Equals(kv.Key, canon, StringComparison.Ordinal)) {
+                        aliases[kv.Key] = canon;
+                    }
+                }
+                if (aliases.Count == 0) {
+                    return;
+                }
+                string path = AliasesBakePath(singerLocation, colorId);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                using var stream = File.Create(path);
+                using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
+                writer.WriteStartObject();
+                writer.WriteNumber("version", 1);
+                writer.WriteStartObject("aliases");
+                foreach (var kv in aliases) {
+                    writer.WriteString(kv.Key, kv.Value);
+                }
+                writer.WriteEndObject();
+                writer.WriteEndObject();
+                Serilog.Log.Information(
+                    "Plushie baked {Count} aliases → {Path}", aliases.Count, path);
+            } catch (Exception e) {
+                Serilog.Log.Debug(e, "Could not write baked aliases for {Loc}", singerLocation);
+            }
         }
 
         /// <summary>
