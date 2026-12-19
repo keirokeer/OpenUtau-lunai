@@ -9,9 +9,11 @@ using Serilog;
 namespace OpenUtau.Core.Plushie {
     /// <summary>
     /// NHVSing V3.3 ONNX pack for Plushie (mel+F0+UV → waveform).
+    /// Shared default: Singers/PlushieShared/nhv (same idea as PlushieShared/dsdur).
     /// </summary>
     static class PlushieNhvModel {
         public const string IdV33 = "v3_3x";
+        public const string PlushieSharedNhvRelative = "PlushieShared/nhv";
 
         public sealed class Pack {
             public string Id { get; init; }
@@ -52,7 +54,7 @@ namespace OpenUtau.Core.Plushie {
             string path = ResolveOnnxPath(singer, pack)
                 ?? throw new FileNotFoundException(
                     "Plushie NHV model not found: " + pack.OnnxFileName +
-                    ". Expected under Dependencies/nhvsing/ or singer/nhv/.");
+                    ". Expected under Singers/PlushieShared/nhv/, singer/nhv/, or Dependencies/nhvsing/.");
             return sessions.GetOrAdd(path, Load);
         }
 
@@ -65,7 +67,7 @@ namespace OpenUtau.Core.Plushie {
         }
 
         public static string ResolveOnnxPath(PlushieSinger singer, Pack pack) {
-            foreach (var dir in CandidateDirs(singer?.Location)) {
+            foreach (var dir in CandidateDirs(singer)) {
                 if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) {
                     continue;
                 }
@@ -81,13 +83,75 @@ namespace OpenUtau.Core.Plushie {
             return null;
         }
 
-        static IEnumerable<string> CandidateDirs(string singerLocation) {
+        static IEnumerable<string> CandidateDirs(PlushieSinger singer) {
+            string singerLocation = singer?.Location;
             if (!string.IsNullOrEmpty(singerLocation)) {
+                // Local override (e.g. experimental bank) wins.
                 yield return Path.Combine(singerLocation, "nhv");
                 yield return Path.Combine(singerLocation, "nhvsing");
             }
+
+            string configured = singer?.NhvConfigured;
+            if (string.IsNullOrWhiteSpace(configured)) {
+                configured = TryReadConfiguredNhv(singerLocation);
+            }
+            if (!string.IsNullOrWhiteSpace(configured) && !string.IsNullOrEmpty(singerLocation)) {
+                yield return ResolveNhvPathString(singerLocation, configured.Trim().Trim('"'));
+            }
+
+            if (!string.IsNullOrEmpty(singerLocation)) {
+                string parent = Directory.GetParent(singerLocation)?.FullName;
+                if (!string.IsNullOrEmpty(parent)) {
+                    yield return Path.Combine(parent, "PlushieShared", "nhv");
+                }
+            }
+            foreach (var root in PathManager.Inst.SingersPaths) {
+                if (!string.IsNullOrEmpty(root)) {
+                    yield return Path.Combine(root, "PlushieShared", "nhv");
+                }
+            }
+
             yield return Path.Combine(PathManager.Inst.DependencyPath, "nhvsing");
             yield return Path.Combine(PathManager.Inst.DependencyPath, "NHVSing");
+        }
+
+        static string? TryReadConfiguredNhv(string singerLocation) {
+            if (string.IsNullOrEmpty(singerLocation)) {
+                return null;
+            }
+            foreach (var name in new[] { "character.yaml", "plushie.yaml", "plushvoice.yaml" }) {
+                var path = Path.Combine(singerLocation, name);
+                if (!File.Exists(path)) {
+                    continue;
+                }
+                try {
+                    foreach (var raw in File.ReadLines(path)) {
+                        var line = raw.Split('#')[0].Trim();
+                        if (line.StartsWith("nhv:", StringComparison.OrdinalIgnoreCase)
+                                || line.StartsWith("nhv_path:", StringComparison.OrdinalIgnoreCase)) {
+                            int colon = line.IndexOf(':');
+                            return line.Substring(colon + 1).Trim().Trim('"').Trim('\'');
+                        }
+                    }
+                } catch {
+                    // ignore
+                }
+            }
+            return null;
+        }
+
+        static string ResolveNhvPathString(string singerLocation, string configured) {
+            if (Path.IsPathRooted(configured)) {
+                return Path.GetFullPath(configured);
+            }
+            var norm = configured.Replace('\\', '/');
+            if (norm.StartsWith("PlushieShared/", StringComparison.OrdinalIgnoreCase)) {
+                string singersRoot = Directory.GetParent(singerLocation)?.FullName;
+                if (!string.IsNullOrEmpty(singersRoot)) {
+                    return Path.GetFullPath(Path.Combine(singersRoot, configured));
+                }
+            }
+            return Path.GetFullPath(Path.Combine(singerLocation, configured));
         }
     }
 }

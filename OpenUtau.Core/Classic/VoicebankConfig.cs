@@ -70,6 +70,10 @@ namespace OpenUtau.Classic {
         [Description("Phonemizer selected when this singer is picked for a track, by its full type name, e.g. OpenUtau.Plugin.Builtin.JapanesePresampPhonemizer.")]
         [YamlValues(typeof(Api.PhonemizerTypeValues))]
         public string DefaultPhonemizer;
+        [Description("Optional path to DiffSinger dsdur (linguistic/dur ONNX). Relative to the voicebank folder, or to a Singers root when it starts with PlushieShared/. Plushie banks share one copy under Singers/PlushieShared/dsdur.")]
+        public string Dsdur;
+        [Description("Optional path to Plushie NHVSing ONNX folder. Relative to the voicebank or Singers root (PlushieShared/nhv).")]
+        public string Nhv;
         [Description("Describes the symbols used in aliases. Not used by OpenUtau at the moment.")]
         public SymbolSet SymbolSet { get; set; }
         [Description("Voice colors and pitch ranges, each picked by the prefix and suffix of its aliases.")]

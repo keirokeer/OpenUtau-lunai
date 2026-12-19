@@ -231,6 +231,16 @@ namespace OpenUtau.Core.Ustx {
         public virtual int PortraitHeight { get; }
         public virtual string Sample { get; }
         public virtual string DefaultPhonemizer { get; }
+        /// <summary>
+        /// Optional DiffSinger dsdur path from character.yaml (<c>dsdur:</c>).
+        /// Empty = use local dsdur/ or PlushieShared fallback.
+        /// </summary>
+        public virtual string DsdurConfigured => null;
+        /// <summary>
+        /// Optional Plushie NHV folder from character.yaml (<c>nhv:</c>).
+        /// Empty = local nhv/ or PlushieShared/nhv / Dependencies.
+        /// </summary>
+        public virtual string NhvConfigured => null;
         public virtual Encoding TextFileEncoding => Encoding.UTF8;
         public virtual IList<USubbank> Subbanks { get; }
         public virtual IList<UOto> Otos => emptyOtos;

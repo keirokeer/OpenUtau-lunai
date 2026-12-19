@@ -207,6 +207,12 @@ namespace OpenUtau.Classic {
             if (!string.IsNullOrWhiteSpace(bankConfig.DefaultPhonemizer)) {
                 bank.DefaultPhonemizer = bankConfig.DefaultPhonemizer;
             }
+            if (!string.IsNullOrWhiteSpace(bankConfig.Dsdur)) {
+                bank.Dsdur = bankConfig.Dsdur.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(bankConfig.Nhv)) {
+                bank.Nhv = bankConfig.Nhv.Trim();
+            }
             if (bankConfig.Subbanks != null && bankConfig.Subbanks.Length > 0) {
                 foreach (var subbank in bankConfig.Subbanks) {
                     subbank.Color ??= string.Empty;

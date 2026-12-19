@@ -245,9 +245,10 @@ namespace OpenUtau.Core.DiffSinger {
                 return false;
             }
 
-            // Determine root path (dsdur folder or singer root)
-            rootPath = File.Exists(Path.Join(singer.Location, "dsdur", "dsconfig.yaml"))
-                ? Path.Combine(singer.Location, "dsdur")
+            // Shared Plushie dsdur, local dsdur/, or singer root (legacy).
+            var dsdur = DiffSingerUtils.ResolveDsdurDirectory(singer);
+            rootPath = File.Exists(Path.Join(dsdur, "dsconfig.yaml"))
+                ? dsdur
                 : singer.Location;
 
             // Load configuration

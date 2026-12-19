@@ -20,6 +20,10 @@ namespace OpenUtau.Classic {
         public string Sample;
         public string OtherInfo;
         public string DefaultPhonemizer;
+        /// <summary>Optional shared DiffSinger dsdur path from character.yaml (relative or PlushieShared/...).</summary>
+        public string Dsdur;
+        /// <summary>Optional shared Plushie NHV folder from character.yaml.</summary>
+        public string Nhv;
         public Encoding TextFileEncoding;
         public USingerType SingerType = USingerType.Classic;
         public List<OtoSet> OtoSets = new List<OtoSet>();
@@ -41,6 +45,9 @@ namespace OpenUtau.Classic {
             Version = null;
             Sample = null;
             OtherInfo = null;
+            DefaultPhonemizer = null;
+            Dsdur = null;
+            Nhv = null;
             TextFileEncoding = null;
             SingerType = USingerType.Classic;
             OtoSets.Clear();

@@ -86,7 +86,7 @@ namespace OpenUtau.Core.DiffSinger
             if(singer.Location == null){
                 throw new Exception("Singer location is null.");
             }
-            rootPath = Path.Combine(singer.Location, "dsdur");
+            rootPath = DiffSingerUtils.ResolveDsdurDirectory(singer);
             //Load Config
             var configPath = Path.Join(rootPath, "dsconfig.yaml");
             try {

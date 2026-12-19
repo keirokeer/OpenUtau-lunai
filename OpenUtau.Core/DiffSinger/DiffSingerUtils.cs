@@ -795,7 +795,98 @@ namespace OpenUtau.Core.DiffSinger {
         static readonly ConcurrentDictionary<Type, string?> phonemizerDictionaryCache = new();
 
         /// <summary>
-        /// Filenames of dsdict*.yaml present in the voicebank root or dsdur folder.
+        /// Shared Plushie duration pack under a Singers root.
+        /// </summary>
+        public const string PlushieSharedDsdurRelative = "PlushieShared/dsdur";
+
+        /// <summary>
+        /// Resolve the DiffSinger <c>dsdur</c> directory for a singer.
+        /// Order: local <c>dsdur/</c> → <c>character.yaml</c>/<c>plushie.yaml</c> <c>dsdur:</c> →
+        /// sibling/global <c>PlushieShared/dsdur</c> → local path (even if missing, for clear errors).
+        /// </summary>
+        public static string ResolveDsdurDirectory(USinger? singer) {
+            if (singer == null || string.IsNullOrEmpty(singer.Location)) {
+                return "dsdur";
+            }
+            string loc = singer.Location;
+            string local = Path.Combine(loc, "dsdur");
+            if (File.Exists(Path.Combine(local, "dsconfig.yaml"))) {
+                return local;
+            }
+
+            string configured = singer.DsdurConfigured;
+            if (string.IsNullOrWhiteSpace(configured)) {
+                configured = TryReadConfiguredDsdur(loc);
+            }
+
+            if (!string.IsNullOrWhiteSpace(configured)) {
+                string resolved = ResolveDsdurPathString(loc, configured.Trim().Trim('"'));
+                if (File.Exists(Path.Combine(resolved, "dsconfig.yaml"))) {
+                    return resolved;
+                }
+            }
+
+            foreach (var shared in EnumeratePlushieSharedDsdurCandidates(loc)) {
+                if (File.Exists(Path.Combine(shared, "dsconfig.yaml"))) {
+                    return shared;
+                }
+            }
+
+            return local;
+        }
+
+        static string? TryReadConfiguredDsdur(string singerLocation) {
+            foreach (var name in new[] { "character.yaml", "plushie.yaml", "plushvoice.yaml" }) {
+                var path = Path.Combine(singerLocation, name);
+                if (!File.Exists(path)) {
+                    continue;
+                }
+                try {
+                    foreach (var raw in File.ReadLines(path)) {
+                        var line = raw.Split('#')[0].Trim();
+                        if (line.StartsWith("dsdur:", StringComparison.OrdinalIgnoreCase)
+                                || line.StartsWith("dsdur_path:", StringComparison.OrdinalIgnoreCase)) {
+                            int colon = line.IndexOf(':');
+                            return line.Substring(colon + 1).Trim().Trim('"').Trim('\'');
+                        }
+                    }
+                } catch {
+                    // ignore unreadable config
+                }
+            }
+            return null;
+        }
+
+        static string ResolveDsdurPathString(string singerLocation, string configured) {
+            if (Path.IsPathRooted(configured)) {
+                return Path.GetFullPath(configured);
+            }
+            // Singers-root relative: PlushieShared/dsdur
+            if (configured.Replace('\\', '/').StartsWith("PlushieShared/", StringComparison.OrdinalIgnoreCase)
+                    || configured.Replace('\\', '/').Equals("PlushieShared/dsdur", StringComparison.OrdinalIgnoreCase)) {
+                string? singersRoot = Directory.GetParent(singerLocation)?.FullName;
+                if (!string.IsNullOrEmpty(singersRoot)) {
+                    return Path.GetFullPath(Path.Combine(singersRoot, configured));
+                }
+            }
+            return Path.GetFullPath(Path.Combine(singerLocation, configured));
+        }
+
+        static IEnumerable<string> EnumeratePlushieSharedDsdurCandidates(string singerLocation) {
+            string? parent = Directory.GetParent(singerLocation)?.FullName;
+            if (!string.IsNullOrEmpty(parent)) {
+                yield return Path.Combine(parent, "PlushieShared", "dsdur");
+            }
+            foreach (var root in PathManager.Inst.SingersPaths) {
+                if (string.IsNullOrEmpty(root)) {
+                    continue;
+                }
+                yield return Path.Combine(root, "PlushieShared", "dsdur");
+            }
+        }
+
+        /// <summary>
+        /// Filenames of dsdict*.yaml present in the voicebank root or resolved dsdur folder.
         /// </summary>
         public static HashSet<string> ListPhonemizerDictionaryFiles(USinger? singer) {
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -811,7 +902,7 @@ namespace OpenUtau.Core.DiffSinger {
                 }
             }
             Scan(singer.Location);
-            Scan(Path.Combine(singer.Location, "dsdur"));
+            Scan(ResolveDsdurDirectory(singer));
             return names;
         }
 
