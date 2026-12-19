@@ -73,6 +73,8 @@ namespace OpenUtau.Core.Format {
     public int pitch { get; set; }
     [JsonConverter(typeof(SvpFlexibleDoubleDictionaryConverter))]
     public Dictionary<string, double>? attributes { get; set; }
+    [JsonConverter(typeof(SvpFlexibleDoubleDictionaryConverter))]
+    public Dictionary<string, double>? systemAttributes { get; set; }
   }
 
   /// <summary>Reads numeric JSON object values into double dictionaries (ignores non-numbers).</summary>
