@@ -118,7 +118,7 @@ namespace OpenUtau.App {
                     MaxGpuResourceSizeBytes = 256 * 1024 * 1024 // 256 MB (upstream #2410)
                 });
             if (OS.IsLinux() && Core.Util.Preferences.Default.UseWayland) {
-                builder.UseWaylandWithFallback();
+                builder = builder.UseWaylandWithFallback();
             }
             return builder.With(new X11PlatformOptions { EnableIme = true });
         }

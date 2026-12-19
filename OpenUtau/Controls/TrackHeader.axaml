@@ -185,6 +185,7 @@
               ClipToBounds="True" UseLayoutRounding="True">
         <Image Source="{Binding Avatar}" Stretch="Uniform"
                HorizontalAlignment="Center" VerticalAlignment="Center"
+               RenderOptions.BitmapInterpolationMode="HighQuality"
                ToolTip.Tip="{Binding Singer}"/>
       </Border>
       <Grid x:Name="ContentHost" Grid.Column="2">
