@@ -24,6 +24,16 @@ namespace OpenUtau.Plugins {
                 new string[] { "test", "words" });
         }
 
+        [Fact]
+        public void TimingLabelsUseSourceSoundsAtTheirOwnAliases() {
+            var results = RunPhonemizeTest("ja_vcv", new[] {
+                new NoteParams { lyric = "tea", hint = "t iy", tone = "C4", phonemes = Array.Empty<PhonemeParams>() },
+                new NoteParams { lyric = "test", hint = "t eh s t", tone = "C4", phonemes = Array.Empty<PhonemeParams>() },
+            }, new[] { "- てぃA3", "i てA3", "e すA3", "u とA3" });
+            Assert.Equal(new[] { "t iy", "t eh", "s", "t" },
+                results.SelectMany(result => result.phonemes).Select(phoneme => phoneme.sourcePronunciation));
+        }
+
         [Theory]
         [InlineData("ja_cvvc",
             new string[] { "C3", "C4" },

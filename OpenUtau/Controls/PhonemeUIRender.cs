@@ -101,6 +101,11 @@ namespace OpenUtau.App.Controls {
             return SplitTagAndPhoneme(phonemeText.Trim(), langCode).phonemeOnly;
         }
 
+        public static string TimingLabel(UPhoneme phoneme, string alias) {
+            var source = phoneme.sourcePronunciation;
+            return string.IsNullOrEmpty(source) ? alias : source;
+        }
+
         //Calculates the position of a phoneme alias on a piano roll view, 
         //considering factors like tick width, phoneme text, and text layout. 
         //It returns the x-coordinate and text y-coordinate of the alias
@@ -117,7 +122,7 @@ namespace OpenUtau.App.Controls {
             }
             var x = viewModel.TickToneToPoint(phoneme.position, 0).X;
             var bold = phoneme.phoneme != phoneme.rawPhoneme;
-            var textLayout = TextLayoutCache.Get(phonemeText, ThemeManager.ForegroundBrush!, 12, bold,
+            var textLayout = TextLayoutCache.Get(TimingLabel(phoneme, phonemeText), ThemeManager.ForegroundBrush!, 12, bold,
                 useUiFont: Preferences.Default.UseUiFontForNotes);
             if (x < lastTextEndX) {
                 raiseText = !raiseText;

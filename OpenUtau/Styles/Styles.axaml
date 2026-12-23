@@ -952,6 +952,17 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="HorizontalAlignment" Value="Center" />
   </Style>
+  <Style Selector="TextBox.inlineBpmEditor">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="TextBox.inlineBpmEditor /template/ Border#PART_BorderElement,
+                   TextBox.inlineBpmEditor:pointerover /template/ Border#PART_BorderElement,
+                   TextBox.inlineBpmEditor:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
   <Style Selector="Border.appTopBarChrome">
     <Setter Property="MinHeight" Value="32" />
     <Setter Property="Height" Value="32" />

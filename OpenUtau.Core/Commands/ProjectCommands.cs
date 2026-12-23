@@ -12,15 +12,22 @@ namespace OpenUtau.Core {
     }
 
     public class BpmCommand : ProjectCommand {
+        public const double MinBpm = 10;
+        public const double MaxBpm = 1000;
+
         public readonly double newBpm;
         public readonly double oldBpm;
-        public BpmCommand(UProject project, double bpm) : base(project) {
-            newBpm = Math.Clamp(bpm, 10, 1000);
-            oldBpm = project.tempos[0].bpm;
+        private readonly int tick;
+        public BpmCommand(UProject project, double bpm) : this(project, bpm, 0) { }
+
+        public BpmCommand(UProject project, double bpm, int tick) : base(project) {
+            this.tick = tick;
+            newBpm = Math.Clamp(bpm, MinBpm, MaxBpm);
+            oldBpm = project.tempos.First(tempo => tempo.position == tick).bpm;
         }
-        public override void Execute() => project.tempos[0].bpm = newBpm;
+        public override void Execute() => project.tempos.First(tempo => tempo.position == tick).bpm = newBpm;
         public override string ToString() => $"Change BPM from {newBpm} to {oldBpm}";
-        public override void Unexecute() => project.tempos[0].bpm = oldBpm;
+        public override void Unexecute() => project.tempos.First(tempo => tempo.position == tick).bpm = oldBpm;
     }
 
     public class AddTempoChangeCommand : ProjectCommand {
@@ -38,7 +45,7 @@ namespace OpenUtau.Core {
                 bpm = bpm,
             };
             if (index >= 0) {
-                project.tempos.Insert(index - 1, tempo);
+                project.tempos.Insert(index, tempo);
             } else {
                 project.tempos.Add(tempo);
             }

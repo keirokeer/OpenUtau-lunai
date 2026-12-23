@@ -307,6 +307,7 @@ namespace OpenUtau.Core.Ustx {
                                 var phoneme = new UPhoneme() {
                                     rawPosition = resp.phonemes[i][j].position - position,
                                     rawPhoneme = resp.phonemes[i][j].phoneme,
+                                    sourcePronunciation = resp.phonemes[i][j].sourcePronunciation,
                                     index = resp.phonemes[i][j].index ?? j,
                                     Parent = note,
                                     ErrorException = resp.phonemes[i][j].error

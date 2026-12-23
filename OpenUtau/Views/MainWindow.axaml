@@ -218,15 +218,20 @@
             </StackPanel>
             <Border Classes="appTopBarValueStrip" MinWidth="200">
               <Grid ColumnDefinitions="*,Auto,*,Auto,*">
-                <Border Grid.Column="0" Classes="transportStripCell appTopBarBpmCell" Cursor="Hand"
-                        PointerPressed="OnEditBpm" PointerWheelChanged="OnEditBpmScroll">
-                  <TextBlock Classes="appTopBarLabel">
-                    <TextBlock.Text>
-                      <MultiBinding StringFormat="{}{0:#0.00}">
-                        <Binding Path="PlaybackViewModel.Bpm"/>
-                      </MultiBinding>
-                    </TextBlock.Text>
-                  </TextBlock>
+                <Border Grid.Column="0" Name="BpmCell" Classes="transportStripCell appTopBarBpmCell"
+                        Cursor="SizeWestEast" Focusable="True" AutomationProperties.Name="BPM" Padding="6,0"
+                        PointerPressed="OnBpmPointerPressed" PointerMoved="OnBpmPointerMoved"
+                        PointerReleased="OnBpmPointerReleased" PointerCaptureLost="OnBpmPointerCaptureLost"
+                        PointerWheelChanged="OnEditBpmScroll" KeyDown="OnBpmKeyDown">
+                  <Grid>
+                    <TextBlock Name="BpmLabel" Classes="appTopBarLabel"
+                               Text="{Binding PlaybackViewModel.Bpm, StringFormat='{}{0:#0.00}'}"/>
+                    <TextBox Name="BpmEditor" Classes="inlineBpmEditor" IsVisible="False" AutomationProperties.Name="BPM"
+                             Foreground="{Binding #BpmLabel.Foreground}"
+                             FontSize="{Binding #BpmLabel.FontSize}" FontFamily="{Binding #BpmLabel.FontFamily}"
+                             MinWidth="0" MinHeight="0" TextAlignment="Center"
+                             VerticalContentAlignment="Center" LostFocus="OnBpmLostFocus"/>
+                  </Grid>
                 </Border>
                 <Border Grid.Column="1" Classes="transportValueDivider"/>
                 <Border Grid.Column="2" Classes="transportStripCell appTopBarTimeSigCell" Cursor="Hand"
@@ -455,6 +460,7 @@
                   PointerPressed="TimelinePointerPressed"
                   PointerMoved="TimelinePointerMoved"
                   PointerReleased="TimelinePointerReleased"
+                  PointerCaptureLost="OnBpmPointerCaptureLost"
                   DoubleTapped="TimelineDoubleTapped">
             <Canvas.ContextMenu>
               <ContextMenu Name="TimelineContextMenu" ItemsSource="{Binding TimelineContextMenuItems}"
@@ -487,7 +493,7 @@
                             TrackHeight="{Binding TrackHeight}"
                             TrackOffset="{Binding TrackOffset}"
                             PianoRollHighlightTrackNo="{Binding PianoRollHighlightTrackNo}"/>
-          <c:TickBackground Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Margin="0" IsHitTestVisible="False"
+          <c:TickBackground Name="TracksTickBackground" Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Margin="0" IsHitTestVisible="False"
                             Foreground="{DynamicResource TickLineBrush}"
                             Background="{DynamicResource TickLineBrushLow}"
                             Resolution="{Binding PlaybackViewModel.Resolution}"
@@ -496,6 +502,11 @@
                             SnapDiv="{Binding TracksViewModel.SnapDiv}"
                             SnapTicks="{Binding TracksViewModel.SnapTicks}"
                             ShowBar="True"/>
+          <Canvas Grid.Row="0" Grid.Column="1" ZIndex="201">
+            <TextBox Name="TimelineBpmEditor" Classes="inlineBpmEditor" IsVisible="False" AutomationProperties.Name="BPM"
+                     Width="60" Height="15" MinHeight="0" Padding="2,0" FontSize="10"
+                     VerticalContentAlignment="Center" KeyDown="OnBpmKeyDown" LostFocus="OnBpmLostFocus"/>
+          </Canvas>
           <Canvas Name="PlayPosOverlay" Grid.Row="0" Grid.Column="1" ClipToBounds="True" IsHitTestVisible="False" ZIndex="200">
             <Path Name="PlayPosClassic"
                   Canvas.Left="{Binding TracksViewModel.PlayPosX}"

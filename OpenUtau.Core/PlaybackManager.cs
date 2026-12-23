@@ -390,12 +390,15 @@ namespace OpenUtau.Core {
         }
 
         public void Play(UProject project, int tick, int endTick = -1, int trackNo = -1) {
+            playbackStartTick = tick;
+            PlayFromTick(project, tick, endTick, trackNo);
+        }
+
+        private void PlayFromTick(UProject project, int tick, int endTick = -1, int trackNo = -1) {
             bool forceFreshRender = Preferences.Default.ExperimentalInvalidatePlaybackOnEdit && playbackMixDirty;
             if (!forceFreshRender && pausedWithMix && masterMix != null) {
                 var timeAxis = project.timeAxis;
                 startMs = timeAxis.TickPosToMsPos(tick);
-                // Keep playbackStartTick: warm resume is the same play session
-                // (LockStartTime 1/2 must still jump back to where Play began).
                 masterMix.SetPosition((int)(startMs * 44100 / 1000) * 2);
                 pausedWithMix = false;
                 PlayingMaster = true;
@@ -427,12 +430,16 @@ namespace OpenUtau.Core {
             }
             AudioOutput.Stop();
             playbackMixDirty = false;
-            Render(project, tick, endTick, trackNo);
             StartingToPlay = true;
             PlayingMaster = true;
+            Render(project, tick, endTick, trackNo);
         }
 
         public void StopPlayback() {
+            if (StartingToPlay) {
+                playbackRenderGeneration++;
+                StartingToPlay = false;
+            }
             pausedWithMix = false;
             AudioOutput.Stop();
             masterMix = null;
@@ -447,6 +454,10 @@ namespace OpenUtau.Core {
         }
 
         public void PausePlayback() {
+            if (StartingToPlay) {
+                CancelActiveRender();
+                return;
+            }
             if (Preferences.Default.UseSystemDefaultAudioDevice && masterMix != null) {
                 var timeAxis = DocManager.Inst.Project.timeAxis;
                 int tick = DocManager.Inst.playPosTick;
@@ -462,11 +473,6 @@ namespace OpenUtau.Core {
             loopEndTick = -1;
             PhraseWaveformCache.FlushDeferredUi();
             WaveformRefresh.Flush();
-            // "Do nothing": the pause position becomes the next session start.
-            // LockStartTime 1/2 keep the original playbackStartTick for jump-back.
-            if (Preferences.Default.LockStartTime == 0) {
-                playbackStartTick = DocManager.Inst.playPosTick;
-            }
         }
 
         public void PlayMetronome(bool enabled) {
@@ -480,9 +486,8 @@ namespace OpenUtau.Core {
         private void StartPlayback(double startMs, MasterAdapter masterAdapter) {
             toneGenerator.EndAllTones();
             this.startMs = startMs;
-            playbackStartTick = StartTick;
             playheadHoldMs = null;
-            metronomeEngine.StartPlayback(DocManager.Inst.Project.timeAxis, playbackStartTick);
+            metronomeEngine.StartPlayback(DocManager.Inst.Project.timeAxis, StartTick);
             var start = TimeSpan.FromMilliseconds(startMs);
             Log.Information($"StartPlayback at {start}");
             masterMix = masterAdapter;
@@ -507,22 +512,37 @@ namespace OpenUtau.Core {
                     // Failed phrases never hold in either mode.
                     playbackAdapter.HoldWhenUnready = loopEndTick <= 0;
                     playbackAdapter.SetPosition((int)(project.timeAxis.TickPosToMsPos(tick) * 44100 / 1000) * 2);
-                    faders = result.Item2;
-                    PlayingMaster = true;
-                    StartPlayback(project.timeAxis.TickPosToMsPos(tick), playbackAdapter);
-                    StartingToPlay = false;
                     Task.Factory.StartNew(() => {
+                        if (sessionGeneration != playbackRenderGeneration) {
+                            return;
+                        }
+                        try {
+                            faders = result.Item2;
+                            StartPlayback(project.timeAxis.TickPosToMsPos(tick), playbackAdapter);
+                            StartingToPlay = false;
+                        } catch (Exception e) {
+                            ReportPlaybackError(e, sessionGeneration);
+                            return;
+                        }
                         DocManager.Inst.ExecuteCmd(new WaveformReadyNotification());
                     }, CancellationToken.None, TaskCreationOptions.None, DocManager.Inst.MainScheduler);
                 } catch (Exception e) {
-                    Log.Error(e, "Failed to render.");
-                    StopPlayback();
-                    var customEx = new MessageCustomizableException("Failed to render.", "<translate:errors.failed.render>", e);
                     Task.Factory.StartNew(() => {
-                        DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(customEx));
+                        ReportPlaybackError(e, sessionGeneration);
                     }, CancellationToken.None, TaskCreationOptions.None, DocManager.Inst.MainScheduler);
                 }
             });
+        }
+
+        private void ReportPlaybackError(Exception error, int sessionGeneration) {
+            if (sessionGeneration != playbackRenderGeneration) {
+                return;
+            }
+            Log.Error(error, "Failed to render.");
+            StopPlayback();
+            var message = new MessageCustomizableException(
+                "Failed to render.", "<translate:errors.failed.render>", error);
+            DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(message));
         }
 
         void InvalidatePlaybackForProjectChange() {
@@ -597,13 +617,15 @@ namespace OpenUtau.Core {
                 var timeAxis = DocManager.Inst.Project.timeAxis;
                 int tick = timeAxis.MsPosToTickPos(currentMs);
                 if (loopEndTick > 0 && tick >= loopEndTick) {
-                    Play(DocManager.Inst.Project, tick: loopStartTick, endTick: loopEndTick);
+                    PlayFromTick(DocManager.Inst.Project, tick: loopStartTick, endTick: loopEndTick);
                     return;
                 }
                 DocManager.Inst.ExecuteCmd(new SetPlayPosTickNotification(tick, currentMasterMix.IsWaiting));
             } else if (AudioOutput != null && AudioOutput.PlaybackState == PlaybackState.Stopped && PlayingMaster) {
                 if (loopEndTick > 0) {
-                    Play(DocManager.Inst.Project, tick: loopStartTick, endTick: loopEndTick);
+                    if (!StartingToPlay) {
+                        PlayFromTick(DocManager.Inst.Project, tick: loopStartTick, endTick: loopEndTick);
+                    }
                     return;
                 }
             }

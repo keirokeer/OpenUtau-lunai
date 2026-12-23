@@ -36,12 +36,12 @@ namespace OpenUtau.Plugins {
             RunPhonemizeTest(singerName, groups, aliases);
         }
 
-        public void RunPhonemizeTest(string singerName, NoteParams[] inputs, string[] aliases) {
+        public IReadOnlyList<Phonemizer.Result> RunPhonemizeTest(string singerName, NoteParams[] inputs, string[] aliases) {
             var groups = GetMultiPhonemeNotes(inputs);
-            RunPhonemizeTest(singerName,groups, aliases);
+            return RunPhonemizeTest(singerName, groups, aliases);
         }
 
-        void RunPhonemizeTest(string singerName, List<Phonemizer.Note[]> groups, string[] aliases) {
+        IReadOnlyList<Phonemizer.Result> RunPhonemizeTest(string singerName, List<Phonemizer.Note[]> groups, string[] aliases) {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             var dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             var basePath = Path.Join(dir, "Files");
@@ -92,6 +92,7 @@ namespace OpenUtau.Plugins {
             output.WriteLine(builder.ToString());
 
             Assert.Equal(aliases, resultAliases);
+            return results;
         }
 
         List<Phonemizer.Note[]> GetSinglePhonemeNotes(string[] lyrics, string[] alts, string[] tones, string[] colors) {
