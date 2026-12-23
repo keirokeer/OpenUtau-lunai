@@ -302,7 +302,8 @@ namespace OpenUtau.App.Controls {
                             if (!string.IsNullOrEmpty(phonemeOnlyText)) {
                                 var barRect = new Rect(xLeft, barY, barWidth, barHeight);
                                 using (context.PushClip(barRect)) {
-                                    var phonemeLayout = TextLayoutCache.Get(phonemeOnlyText, brush, fontSize, bold);
+                                    var phonemeLayout = TextLayoutCache.Get(
+                                        PhonemeUIRender.TimingLabel(phoneme, phonemeOnlyText), brush, fontSize, bold);
                                     TextLayout? blendLayout = null;
                                     if (PhonemeUIRender.HasActiveBlend(phoneme)) {
                                         string blendOnly = PhonemeUIRender.DisplayPhonemeOnly(

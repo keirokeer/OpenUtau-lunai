@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using OpenUtau.App;
 using OpenUtau.App.ViewModels;
+using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
 
@@ -151,6 +152,26 @@ namespace OpenUtau.App.Controls {
             }
         }
 
+        private int tempoPreviewTick = -1;
+        private double tempoPreviewBpm;
+        private bool showTempoPreviewLabel;
+
+        public void SetTempoPreview(int tick, double bpm = 0, bool showLabel = true) {
+            tempoPreviewTick = tick;
+            tempoPreviewBpm = bpm;
+            showTempoPreviewLabel = showLabel;
+            CoalescedInvalidate.Request(this);
+        }
+
+        public double GetTempoLabelX(int tick) {
+            return Math.Round((tick - TickOffset - TickOrigin) * TickWidth) + 3.5;
+        }
+
+        public bool HitTempoLabel(UTempo tempo, Point point) {
+            var layout = TextLayoutCache.Get(tempo.bpm.ToString("0.00"), ThemeManager.BarNumberBrush, 10);
+            return new Rect(GetTempoLabelX(tempo.position), 0, layout.Width, layout.Height).Contains(point);
+        }
+
         public override void Render(DrawingContext context) {
             if (TickWidth <= 0) {
                 return;
@@ -213,10 +234,15 @@ namespace OpenUtau.App.Controls {
 
             if (showBar) {
                 foreach (var tempo in project.tempos) {
-                    double x = Math.Round(tempo.position * TickWidth - pixelOffset) + 0.5;
+                    double labelX = GetTempoLabelX(tempo.position);
+                    double x = labelX - 3;
                     context.DrawLine(penDanshed, new Point(x, 0), new Point(x, 24));
-                    var textLayout = TextLayoutCache.Get(tempo.bpm.ToString("#0.00"), ThemeManager.BarNumberBrush, 10);
-                    using (var state = context.PushTransform(Matrix.CreateTranslation(x + 3, 0))) {
+                    if (tempo.position == tempoPreviewTick && !showTempoPreviewLabel) {
+                        continue;
+                    }
+                    double bpm = tempo.position == tempoPreviewTick ? tempoPreviewBpm : tempo.bpm;
+                    var textLayout = TextLayoutCache.Get(bpm.ToString("0.00"), ThemeManager.BarNumberBrush, 10);
+                    using (var state = context.PushTransform(Matrix.CreateTranslation(labelX, 0))) {
                         textLayout.Draw(context, new Point());
                     }
                 }

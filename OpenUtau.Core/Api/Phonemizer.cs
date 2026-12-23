@@ -121,6 +121,11 @@ namespace OpenUtau.Api {
             public string phoneme;
 
             /// <summary>
+            /// Optional source pronunciation to display alongside this alias in the timing panel.
+            /// </summary>
+            public string? sourcePronunciation;
+
+            /// <summary>
             /// Position of phoneme in note. Measured in ticks.
             /// Use TickToMs() and MsToTick() to convert between ticks and milliseconds.
             /// </summary>

@@ -452,7 +452,7 @@ namespace OpenUtau.Core.Util {
             public uint AudioBackEnd = 0; // 0 = Automatic, 1 = MiniAudio, 2 = SDL
             public bool UseSystemDefaultAudioDevice = true;
             public double PlayPosMarkerMargin = 0.9;
-            public int LockStartTime = 0;
+            public int LockStartTime = 2;
             public int PlaybackAutoScroll = 2;
             /// <summary>When true, piano roll vertically follows note pitch during playback using a pre-planned smooth path.</summary>
             public bool PlaybackPitchFollowEnabled = false;

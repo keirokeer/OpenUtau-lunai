@@ -154,6 +154,38 @@ namespace OpenUtau.Plugin.Builtin {
             return finalProcessedPhonemes.ToArray();
         }
 
+        protected override bool TrackSourcePronunciation => true;
+
+        private static string SourceLabel(IEnumerable<string> symbols) =>
+            string.Join(" ", symbols.Where(symbol => !string.IsNullOrEmpty(symbol)).Distinct());
+
+        private static void LabelNewAliases(List<string?> labels, List<string> aliases, string? source) {
+            while (labels.Count < aliases.Count) {
+                labels.Add(source);
+            }
+        }
+
+        private string[] MergeConsonants(string[] consonants, string[] source, out string[] mergedSource) {
+            var merged = new List<string>();
+            var labels = new List<string>();
+            for (int i = 0; i < consonants.Length; i++) {
+                string consonant = consonants[i];
+                string label = source[i];
+                if (i + 1 < consonants.Length) {
+                    string cluster = consonant + consonants[i + 1];
+                    if (consonant == consonants[i + 1] || SpecialClusters.Contains(cluster)) {
+                        consonant = consonant == consonants[i + 1] ? consonant : cluster;
+                        label = SourceLabel(source.Skip(i).Take(2));
+                        i++;
+                    }
+                }
+                merged.Add(consonant);
+                labels.Add(label);
+            }
+            mergedSource = labels.ToArray();
+            return merged.ToArray();
+        }
+
         private string[] SpecialClusters = "ky gy ts ny hy by py my ry ly".Split();
 
         private Dictionary<string, string> AltCv => altCv;
@@ -192,13 +224,17 @@ namespace OpenUtau.Plugin.Builtin {
             {"wi", new [] { "u", "i" } }, {"we", new [] { "u", "e" } }, {"ulo", new [] { "u", "o" } },
         };
 
-        protected override List<string> ProcessSyllable(Syllable syllable) {
+        protected override List<string> ProcessSyllable(Syllable syllable) => ProcessSyllable(syllable, out _);
+
+        protected override List<string> ProcessSyllable(Syllable syllable, out IReadOnlyList<string?>? timingLabels) {
             string prevV = string.IsNullOrEmpty(syllable.prevV) ? "" : ReplacePhoneme(syllable.prevV, syllable.tone);
             string v = ReplacePhoneme(syllable.v, syllable.vowelTone);
             string[] cc = syllable.cc.Select(c => ReplacePhoneme(c, syllable.tone)).ToArray();
 
             List<string> vowels = new List<string> { v };
             var phonemes = new List<string>();
+            var labels = new List<string?>();
+            timingLabels = labels;
             var lastC = cc.Length - 1;
             var firstC = 0;
 
@@ -212,33 +248,14 @@ namespace OpenUtau.Plugin.Builtin {
                 prevV = "-";
             }
 
-            var adjustedCC = new List<string>();
-            for (var i = 0; i < cc.Length; i++) {
-                if (i == cc.Length - 1) {
-                    adjustedCC.Add(cc[i]);
-                } else {
-                    if (cc[i] == cc[i + 1]) {
-                        adjustedCC.Add(cc[i]);
-                        i++;
-                        continue;
-                    }
-                    var diphone = $"{cc[i]}{cc[i + 1]}";
-                    if (SpecialClusters.Contains(diphone)) {
-                        adjustedCC.Add(diphone);
-                        i++;
-                    } else {
-                        adjustedCC.Add(cc[i]);
-                    }
-                }
-            }
-            cc = adjustedCC.ToArray();
+            cc = MergeConsonants(cc, syllable.sourceCc ?? syllable.cc, out var sourceCc);
 
             var finalCons = "";
             if (cc.Length > 0) {
                 finalCons = cc[cc.Length - 1];
 
                 var start = 0;
-                (var hasVc, var vcPhonemes, var vcConsumed, _) = HasVc(prevV, cc, v, "", syllable.tone);
+                (var hasVc, var vcPhonemes, var vcConsumed, _, var vcSourceCount) = HasVc(prevV, cc, v, "", syllable.tone);
                 usingVC = hasVc;
 
                 bool hasStartAlias = false;
@@ -257,6 +274,7 @@ namespace OpenUtau.Plugin.Builtin {
                             $"-{merged}", ValidateAlias($"-{merged}", syllable.tone)
                         )) {
                             hasStartAlias = true;
+                            LabelNewAliases(labels, phonemes, SourceLabel(sourceCc.Take(i)));
                             step = i - 1;
                             break;
                         }
@@ -270,6 +288,7 @@ namespace OpenUtau.Plugin.Builtin {
                             $"-{cc[0]}", ValidateAlias($"-{cc[0]}", syllable.tone)
                         )) {
                             hasStartAlias = true;
+                            LabelNewAliases(labels, phonemes, sourceCc[0]);
                             step = 0;
                         }
                     }
@@ -277,6 +296,7 @@ namespace OpenUtau.Plugin.Builtin {
 
                 if (!hasStartAlias) {
                     phonemes.AddRange(vcPhonemes);
+                    LabelNewAliases(labels, phonemes, SourceLabel(sourceCc.Take(vcSourceCount)));
                     start = vcConsumed;
                 } else {
                     usingVC = true;
@@ -290,6 +310,7 @@ namespace OpenUtau.Plugin.Builtin {
                 for (var i = start; i < cc.Length - 1; i++) {
                     string selectedPhoneme = null;
                     int loopStep = 0;
+                    int sourceCount = 2;
 
                     var extendedSpace1 = $"{cc[i]} {string.Join("", cc.Skip(i + 1))}";
                     var extendedSpace2 = $"{cc[i]} {string.Join(" ", cc.Skip(i + 1))}";
@@ -297,11 +318,11 @@ namespace OpenUtau.Plugin.Builtin {
 
                     // Check multi-consonant transitions first ([C1 C2] or [C1 C2C3])
                     if (HasOto(extendedSpace1, syllable.tone)) {
-                        selectedPhoneme = extendedSpace1; loopStep = cc.Length - 2 - i;
+                        selectedPhoneme = extendedSpace1; loopStep = cc.Length - 2 - i; sourceCount = cc.Length - i;
                     } else if (HasOto(extendedSpace2, syllable.tone)) {
-                        selectedPhoneme = extendedSpace2; loopStep = cc.Length - 2 - i;
+                        selectedPhoneme = extendedSpace2; loopStep = cc.Length - 2 - i; sourceCount = cc.Length - i;
                     } else if (HasOto(extendedNoSpace, syllable.tone)) { 
-                        selectedPhoneme = extendedNoSpace; loopStep = cc.Length - 2 - i;
+                        selectedPhoneme = extendedNoSpace; loopStep = cc.Length - 2 - i; sourceCount = cc.Length - i;
                     } else if (HasOto($"{cc[i]} {cc[i + 1]}", syllable.tone)) {
                         selectedPhoneme = $"{cc[i]} {cc[i + 1]}"; loopStep = 0;
                     } else if (HasOto(ValidateAlias($"{cc[i]} {cc[i + 1]}", syllable.tone), syllable.tone)) {
@@ -314,6 +335,7 @@ namespace OpenUtau.Plugin.Builtin {
 
                     if (selectedPhoneme != null) {
                         TryAddPhoneme(phonemes, syllable.tone, selectedPhoneme);
+                        LabelNewAliases(labels, phonemes, SourceLabel(sourceCc.Skip(i).Take(sourceCount)));
                         prevV = WanaKana.ToRomaji(selectedPhoneme).Last<char>().ToString();
                         i += loopStep;
                         continue;
@@ -348,6 +370,7 @@ namespace OpenUtau.Plugin.Builtin {
 
                         if (selectedPhoneme != null) {
                             TryAddPhoneme(phonemes, syllable.tone, selectedPhoneme);
+                            LabelNewAliases(labels, phonemes, sourceCc[i]);
                             prevV = WanaKana.ToRomaji(selectedPhoneme).Last<char>().ToString();
                         }
                         continue;
@@ -378,6 +401,7 @@ namespace OpenUtau.Plugin.Builtin {
 
                         if (selectedPhoneme != null) {
                             TryAddPhoneme(phonemes, syllable.tone, selectedPhoneme);
+                            LabelNewAliases(labels, phonemes, sourceCc[i]);
                             prevV = WanaKana.ToRomaji(selectedPhoneme).Last<char>().ToString();
                         }
 
@@ -397,6 +421,7 @@ namespace OpenUtau.Plugin.Builtin {
                             TryAddPhoneme(phonemes, syllable.tone, hiraganaCC);
                             prevV = WanaKana.ToRomaji(hiraganaCC).Last<char>().ToString();
                         }
+                        LabelNewAliases(labels, phonemes, sourceCc[i]);
                     }
                 }
             }
@@ -470,12 +495,17 @@ namespace OpenUtau.Plugin.Builtin {
                 if (isStart && cc.Length == 1 && (finalAlias.StartsWith("- ") || finalAlias.StartsWith("-"))) {
                     var c = cc[0];
                     var kanaC = ToHiragana(c, syllable.tone);
-                    phonemes.RemoveAll(p => 
+                    bool IsRedundantOnset(string p) =>
                         p == $"- {c}" || p == $"-{c}" || 
                         p == $"- {kanaC}" || p == $"-{kanaC}" ||
                         p == ValidateAlias($"- {c}", syllable.tone) || p == ValidateAlias($"-{c}", syllable.tone) ||
-                        p == ValidateAlias($"- {kanaC}", syllable.tone) || p == ValidateAlias($"-{kanaC}", syllable.tone)
-                    );
+                        p == ValidateAlias($"- {kanaC}", syllable.tone) || p == ValidateAlias($"-{kanaC}", syllable.tone);
+                    for (int i = phonemes.Count - 1; i >= 0; i--) {
+                        if (IsRedundantOnset(phonemes[i])) {
+                            phonemes.RemoveAt(i);
+                            labels.RemoveAt(i);
+                        }
+                    }
                 }
                 phonemes.Add(finalAlias);
             } else if (TryConditionalAlt(cv, hiraganaCv, prevV, syllable.vowelTone, phonemes)) {
@@ -538,47 +568,36 @@ namespace OpenUtau.Plugin.Builtin {
                     }
                 }
             }
+            LabelNewAliases(labels, phonemes, SourceLabel(new[] {
+                sourceCc.LastOrDefault() ?? "", syllable.sourceV ?? syllable.v
+            }));
             return phonemes;
         }
 
-        protected override List<string> ProcessEnding(Ending ending) {
+        protected override List<string> ProcessEnding(Ending ending) => ProcessEnding(ending, out _);
+
+        protected override List<string> ProcessEnding(Ending ending, out IReadOnlyList<string?>? timingLabels) {
             string prevV = ReplacePhoneme(ending.prevV, ending.tone);
             string[] cc = ending.cc.Select(c => ReplacePhoneme(c, ending.tone)).ToArray();
             var phonemes = new List<string>();
+            var labels = new List<string?>();
+            timingLabels = labels;
             string v = ReplacePhoneme(ending.prevV, ending.tone);
             string t = ending.HasTail ? ReplacePhoneme(ending.tail, ending.tone) : "-";
 
             var lastC = cc.Length - 1;
             var firstC = 0;
 
-            var adjustedCC = new List<string>();
-            for (var i = 0; i < cc.Length; i++) {
-                if (i == cc.Length - 1) {
-                    adjustedCC.Add(cc[i]);
-                } else {
-                    if (cc[i] == cc[i + 1]) {
-                        adjustedCC.Add(cc[i]);
-                        i++;
-                        continue;
-                    }
-                    var diphone = $"{cc[i]}{cc[i + 1]}";
-                    if (SpecialClusters.Contains(diphone)) {
-                        adjustedCC.Add(diphone);
-                        i++;
-                    } else {
-                        adjustedCC.Add(cc[i]);
-                    }
-                }
-            }
-            cc = adjustedCC.ToArray();
+            cc = MergeConsonants(cc, ending.sourceCc ?? ending.cc, out var sourceCc);
 
             var usingVC = false;
             bool addedEnding = false;
 
             if (cc.Length > 0) {
-                (var hasVc, var vcPhonemes, var vcConsumed, var isTail) = HasVc(prevV, cc, "", t, ending.tone);
+                (var hasVc, var vcPhonemes, var vcConsumed, var isTail, var vcSourceCount) = HasVc(prevV, cc, "", t, ending.tone);
                 usingVC = hasVc;
                 phonemes.AddRange(vcPhonemes);
+                LabelNewAliases(labels, phonemes, SourceLabel(sourceCc.Take(vcSourceCount)));
                 
                 if (isTail) {
                     addedEnding = true;
@@ -595,6 +614,8 @@ namespace OpenUtau.Plugin.Builtin {
                 for (var i = start; i < cc.Length; i++) {
                     string selectedPhoneme = null;
                     int loopStep = 0;
+                    int sourceStart = i;
+                    int sourceCount = 1;
 
                     bool isCCEndingIndex = (i == cc.Length - 2);
                     bool isCCEndingSkipped = (i == cc.Length - 1 && start > cc.Length - 2 && cc.Length > 1);
@@ -611,11 +632,15 @@ namespace OpenUtau.Plugin.Builtin {
                             if (HasOto(endAlias, ending.tone)) {
                                 selectedPhoneme = endAlias;
                                 loopStep = isCCEndingIndex ? 1 : 0;
+                                sourceStart = c1Idx;
+                                sourceCount = 2;
                                 addedEnding = true;
                                 break;
                             } else if (HasOto(ValidateAlias(endAlias), ending.tone)) {
                                 selectedPhoneme = ValidateAlias(endAlias);
                                 loopStep = isCCEndingIndex ? 1 : 0;
+                                sourceStart = c1Idx;
+                                sourceCount = 2;
                                 addedEnding = true;
                                 break;
                             }
@@ -640,6 +665,7 @@ namespace OpenUtau.Plugin.Builtin {
                                 // At final position, check if a coda tail (e.g. [n R], [n -]) can follow this mora
                                 if (i == cc.Length - 1) {
                                     TryAddPhoneme(phonemes, ending.tone, selectedPhoneme);
+                                    LabelNewAliases(labels, phonemes, sourceCc[i]);
                                     prevV = WanaKana.ToRomaji(selectedPhoneme).Last<char>().ToString();
 
                                     string[] nTails = new[] { $"{cc[i]} {t}", $"{cc[i]} R", $"{cc[i]}{t}", $"{cc[i]} -", $"{cc[i]}-" };
@@ -653,6 +679,7 @@ namespace OpenUtau.Plugin.Builtin {
                                     }
                                     if (selectedPhoneme != null) {
                                         TryAddPhoneme(phonemes, ending.tone, selectedPhoneme);
+                                        LabelNewAliases(labels, phonemes, null);
                                     }
                                     continue;
                                 }
@@ -689,6 +716,9 @@ namespace OpenUtau.Plugin.Builtin {
                         else if (HasOto(ValidateAlias($"{cc[i]} {cc[i + 1]}"), ending.tone)) { selectedPhoneme = ValidateAlias($"{cc[i]} {cc[i + 1]}"); loopStep = 0; }
                         else if (HasOto($"{cc[i]}{cc[i + 1]}", ending.tone)) { selectedPhoneme = $"{cc[i]}{cc[i + 1]}"; loopStep = 0; }
                         else if (HasOto(ValidateAlias($"{cc[i]}{cc[i + 1]}"), ending.tone)) { selectedPhoneme = ValidateAlias($"{cc[i]}{cc[i + 1]}"); loopStep = 0; }
+                        if (selectedPhoneme != null) {
+                            sourceCount = Math.Max(2, loopStep + 1);
+                        }
                     }
 
                     bool skipSingular = (usingVC && i == start);
@@ -700,6 +730,7 @@ namespace OpenUtau.Plugin.Builtin {
 
                     if (selectedPhoneme != null) {
                         TryAddPhoneme(phonemes, ending.tone, selectedPhoneme);
+                        LabelNewAliases(labels, phonemes, SourceLabel(sourceCc.Skip(sourceStart).Take(sourceCount)));
                         prevV = WanaKana.ToRomaji(selectedPhoneme).Last<char>().ToString();
                         i += loopStep;
                     } else {
@@ -722,6 +753,7 @@ namespace OpenUtau.Plugin.Builtin {
                             TryAddPhoneme(phonemes, ending.tone, ValidateAlias(hiragana), cc[i], ValidateAlias(cc[i]));
                             prevV = WanaKana.ToRomaji(hiragana).Last<char>().ToString();
                         }
+                        LabelNewAliases(labels, phonemes, sourceCc[i]);
                     }
                 }
             }
@@ -908,9 +940,9 @@ namespace OpenUtau.Plugin.Builtin {
             return alias;
         }
 
-        private (bool, string[], int, bool) HasVc(string vowel, string[] cc, string nextV, string t, int tone) {
+        private (bool, string[], int, bool, int) HasVc(string vowel, string[] cc, string nextV, string t, int tone) {
             if (string.IsNullOrEmpty(vowel) || vowel == "-") {
-                return (false, new string[0], 0, false);
+                return (false, new string[0], 0, false, 0);
             }
 
             var phonemes = new List<string>();
@@ -978,7 +1010,7 @@ namespace OpenUtau.Plugin.Builtin {
                                 foreach (var format in formats) {
                                     if (HasOto(format, tone) || HasOto(ValidateAlias(format, tone), tone)) {
                                         phonemes.Add(HasOto(format, tone) ? format : ValidateAlias(format, tone));
-                                        return (true, phonemes.ToArray(), 2, true);
+                                        return (true, phonemes.ToArray(), 2, true, 2);
                                     }
                                 }
                             }
@@ -996,7 +1028,7 @@ namespace OpenUtau.Plugin.Builtin {
                             foreach (var format in formats) {
                                 if (HasOto(format, tone) || HasOto(ValidateAlias(format, tone), tone)) {
                                     phonemes.Add(HasOto(format, tone) ? format : ValidateAlias(format, tone));
-                                    return (true, phonemes.ToArray(), 1, false);
+                                    return (true, phonemes.ToArray(), 1, false, 2);
                                 }
                             }
                         }
@@ -1022,7 +1054,7 @@ namespace OpenUtau.Plugin.Builtin {
                             if (HasOto(format, tone) || HasOto(ValidateAlias(format, tone), tone)) {
                                 phonemes.Add(HasOto(format, tone) ? format : ValidateAlias(format, tone));
                                 bool consumedMora = (cA == "ん" || cA == "N");
-                                return (true, phonemes.ToArray(), consumedMora ? 1 : 0, false);
+                                return (true, phonemes.ToArray(), consumedMora ? 1 : 0, false, 1);
                             }
                         }
                     }
@@ -1039,14 +1071,14 @@ namespace OpenUtau.Plugin.Builtin {
                             foreach (var format in formats) {
                                 if (HasOto(format, tone) || HasOto(ValidateAlias(format, tone), tone)) {
                                     phonemes.Add(HasOto(format, tone) ? format : ValidateAlias(format, tone));
-                                    return (true, phonemes.ToArray(), 1, true);
+                                    return (true, phonemes.ToArray(), 1, true, 1);
                                 }
                             }
                         }
                     }
                 }
             }
-            return (false, new string[0], 0, false);
+            return (false, new string[0], 0, false, 0);
         }
 
         private string TryVcv(string vowel, string cv, int tone) {

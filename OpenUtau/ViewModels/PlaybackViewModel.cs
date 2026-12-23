@@ -112,12 +112,19 @@ namespace OpenUtau.App.ViewModels {
             }
         }
 
-        public void SetBpm(double bpm) {
-            if (bpm == DocManager.Inst.Project.tempos[0].bpm) {
+        public void SetBpm(double bpm, int tick = 0, bool addTempo = false) {
+            if (!double.IsFinite(bpm)) {
+                return;
+            }
+            bpm = Math.Clamp(bpm, BpmCommand.MinBpm, BpmCommand.MaxBpm);
+            var tempo = Project.tempos.Find(tempo => tempo.position == tick);
+            if (tempo?.bpm == bpm || (tempo == null && !addTempo)) {
                 return;
             }
             DocManager.Inst.StartUndoGroup("command.project.tempo");
-            DocManager.Inst.ExecuteCmd(new BpmCommand(Project, bpm));
+            DocManager.Inst.ExecuteCmd(tempo == null
+                ? new AddTempoChangeCommand(Project, tick, bpm)
+                : new BpmCommand(Project, bpm, tick));
             DocManager.Inst.EndUndoGroup();
         }
 

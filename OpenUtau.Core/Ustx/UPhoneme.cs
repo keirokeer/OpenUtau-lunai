@@ -10,6 +10,7 @@ namespace OpenUtau.Core.Ustx {
     public class UPhoneme {
         public int rawPosition;
         public string rawPhoneme = "a";
+        public string? sourcePronunciation;
         public int index;
 
         public int position { get; set; }

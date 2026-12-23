@@ -38,6 +38,9 @@ namespace OpenUtau.Plugin.Builtin {
         /// Syllable is [V] [C..] [V]
         /// </summary>
         protected struct Syllable {
+            public string? sourcePrevV;
+            public string? sourceV;
+            public string[]? sourceCc;
             /// <summary>
             /// vowel from previous syllable for VC
             /// </summary>
@@ -121,6 +124,8 @@ namespace OpenUtau.Plugin.Builtin {
         }
 
         protected struct Ending {
+            public string? sourcePrevV;
+            public string[]? sourceCc;
             /// <summary>
             /// vowel from the last syllable to make VC
             /// </summary>
@@ -256,7 +261,8 @@ namespace OpenUtau.Plugin.Builtin {
             }
 
             var allPhonemeSymbols = new List<string>();
-            var syllablePhonemeBuckets = new List<(List<string> symbols, int duration, int position, bool isEnding, int tone, string vowel)>();
+            var syllablePhonemeBuckets = new List<(List<string> symbols, int duration, int position,
+                bool isEnding, int tone, string vowel, IReadOnlyList<string?>? timingLabels)>();
             string runningPrevBasePhoneme = string.Empty;
 
             for (int i = 0; i < syllables.Length; i++) {
@@ -276,6 +282,8 @@ namespace OpenUtau.Plugin.Builtin {
                     var ending = new Ending {
                         prevV = modifiedSyllable.prevV,
                         cc = modifiedSyllable.cc,
+                        sourcePrevV = modifiedSyllable.sourcePrevV,
+                        sourceCc = modifiedSyllable.sourceCc,
                         tail = modifiedSyllable.v,
                         position = modifiedSyllable.position,
                         duration = modifiedSyllable.duration,
@@ -283,18 +291,18 @@ namespace OpenUtau.Plugin.Builtin {
                         attr = modifiedSyllable.attr
                     };
                     
-                    var endingPhonemes = ProcessEnding(ending);
+                    var endingPhonemes = ProcessEnding(ending, out var endingLabels);
                     if (endingPhonemes != null && endingPhonemes.Count > 0) {
-                        syllablePhonemeBuckets.Add((endingPhonemes, modifiedSyllable.duration, modifiedSyllable.position, false, modifiedSyllable.tone, ""));
+                        syllablePhonemeBuckets.Add((endingPhonemes, modifiedSyllable.duration, modifiedSyllable.position, false, modifiedSyllable.tone, "", endingLabels));
                         allPhonemeSymbols.AddRange(endingPhonemes);
                     }
                     runningPrevBasePhoneme = modifiedSyllable.v;
                     continue; 
                 }
                 
-                var syllablePhonemes = ProcessSyllable(modifiedSyllable);
+                var syllablePhonemes = ProcessSyllable(modifiedSyllable, out var syllableLabels);
                 if (syllablePhonemes != null && syllablePhonemes.Count > 0) {
-                    syllablePhonemeBuckets.Add((syllablePhonemes, modifiedSyllable.duration, modifiedSyllable.position, false, modifiedSyllable.tone, modifiedSyllable.v));
+                    syllablePhonemeBuckets.Add((syllablePhonemes, modifiedSyllable.duration, modifiedSyllable.position, false, modifiedSyllable.tone, modifiedSyllable.v, syllableLabels));
                     allPhonemeSymbols.AddRange(syllablePhonemes);
                     runningPrevBasePhoneme = syllablePhonemes.LastOrDefault() ?? "";
                 }
@@ -305,10 +313,10 @@ namespace OpenUtau.Plugin.Builtin {
                 if (tryEnding.HasValue) {
                     var ending = tryEnding.Value;
                     var modifiedEnding = ApplyBoundaryReplacements(ending);
-                    var endingPhonemes = ProcessEnding(modifiedEnding);
+                    var endingPhonemes = ProcessEnding(modifiedEnding, out var endingLabels);
 
                     if (endingPhonemes != null && endingPhonemes.Count > 0) {
-                        syllablePhonemeBuckets.Add((endingPhonemes, modifiedEnding.duration, modifiedEnding.position, true, ending.tone, ""));
+                        syllablePhonemeBuckets.Add((endingPhonemes, modifiedEnding.duration, modifiedEnding.position, true, ending.tone, "", endingLabels));
                         allPhonemeSymbols.AddRange(endingPhonemes);
                     }
                 }
@@ -332,7 +340,12 @@ namespace OpenUtau.Plugin.Builtin {
                     bucket.tone, 
                     workingAttributes.ToArray(), 
                     globalPhonemeIndex
-                ).Where(p => p.phoneme != null).ToList();
+                ).Select((phoneme, index) => {
+                    if (bucket.timingLabels != null && index < bucket.timingLabels.Count) {
+                        phoneme.sourcePronunciation = bucket.timingLabels[index];
+                    }
+                    return phoneme;
+                }).Where(phoneme => phoneme.phoneme != null).ToList();
 
             int currentSyllablePhonemeCount = madePhonemes.Count;
 
@@ -897,6 +910,18 @@ namespace OpenUtau.Plugin.Builtin {
         /// </summary>
         protected abstract List<string> ProcessEnding(Ending ending);
 
+        protected virtual bool TrackSourcePronunciation => false;
+
+        protected virtual List<string> ProcessSyllable(Syllable syllable, out IReadOnlyList<string?>? timingLabels) {
+            timingLabels = null;
+            return ProcessSyllable(syllable);
+        }
+
+        protected virtual List<string> ProcessEnding(Ending ending, out IReadOnlyList<string?>? timingLabels) {
+            timingLabels = null;
+            return ProcessEnding(ending);
+        }
+
         /// <summary>
         /// simple alias to alias fallback
         /// </summary>
@@ -1051,7 +1076,7 @@ namespace OpenUtau.Plugin.Builtin {
         /// <param name="prevWord"></param>
         /// <returns></returns>
         protected virtual Syllable[] MakeSyllables(Note[] inputNotes, Ending? prevEnding, Ending? nextEnding = null) {
-            (var symbols, var vowelIds, var notes) = GetSymbolsAndVowels(inputNotes);
+            (var symbols, var vowelIds, var notes, var source) = GetSymbolsAndVowels(inputNotes);
             if (symbols == null || vowelIds == null || notes == null) {
                 return null;
             }
@@ -1073,6 +1098,10 @@ namespace OpenUtau.Plugin.Builtin {
                     prevV = prevEndingValue.prevV,
                     cc = beginningCc.ToArray(),
                     v = symbols[firstVowelId],
+                    sourcePrevV = prevEndingValue.sourcePrevV,
+                    sourceCc = source == null ? null : (prevEndingValue.sourceCc ?? prevEndingValue.cc)
+                        .Concat(source.Take(firstVowelId)).ToArray(),
+                    sourceV = source?[firstVowelId],
                     tone = prevEndingValue.tone,
                     attr = prevEndingValue.attr,
                     duration = prevEndingValue.duration,
@@ -1086,6 +1115,8 @@ namespace OpenUtau.Plugin.Builtin {
                     prevV = "",
                     cc = symbols.Take(firstVowelId).ToArray(),
                     v = symbols[firstVowelId],
+                    sourceCc = source?.Take(firstVowelId).ToArray(),
+                    sourceV = source?[firstVowelId],
                     tone = notes[0].tone,
                     attr = notes[0].phonemeAttributes,
                     duration = -1,
@@ -1109,6 +1140,9 @@ namespace OpenUtau.Plugin.Builtin {
                         prevV = syllables[noteI - 1].v,
                         cc = ccs.ToArray(),
                         v = symbols[lastSymbolI],
+                        sourcePrevV = syllables[noteI - 1].sourceV,
+                        sourceCc = source?.Skip(lastSymbolI - ccs.Count).Take(ccs.Count).ToArray(),
+                        sourceV = source?[lastSymbolI],
                         tone = notes[noteI - 1].tone,
                         attr = notes[noteI - 1].phonemeAttributes,
                         duration = notes[noteI - 1].duration,
@@ -1149,7 +1183,7 @@ namespace OpenUtau.Plugin.Builtin {
                 return null;
             }
 
-            (var symbols, var vowelIds, var notes) = GetSymbolsAndVowels(inputNotes);
+            (var symbols, var vowelIds, var notes, var source) = GetSymbolsAndVowels(inputNotes);
             if (symbols == null || vowelIds == null || notes == null) {
                 return null;
             }
@@ -1157,6 +1191,8 @@ namespace OpenUtau.Plugin.Builtin {
             return new Ending() {
                 prevV = symbols[vowelIds.Last()],
                 cc = symbols.Skip(vowelIds.Last() + 1).ToArray(),
+                sourcePrevV = source?[vowelIds.Last()],
+                sourceCc = source?.Skip(vowelIds.Last() + 1).ToArray(),
                 tone = notes.Last().tone,
                 attr = notes.Last().phonemeAttributes,
                 duration = notes.Skip(vowelIds.Length - 1).Sum(n => n.duration),
@@ -1169,18 +1205,19 @@ namespace OpenUtau.Plugin.Builtin {
         /// </summary>
         /// <param name="notes"></param>
         /// <returns></returns>
-        private (string[], int[], Note[]) GetSymbolsAndVowels(Note[] notes) {
+        private (string[], int[], Note[], string[]?) GetSymbolsAndVowels(Note[] notes) {
             var mainNote = notes[0];
             var symbols = GetSymbols(mainNote);
             if (symbols == null) {
-                return (null, null, null);
+                return (null, null, null, null);
             }
             if (symbols.Length == 0) {
                 symbols = new string[] { "" };
             }
 
-            symbols = ApplyReplacements(symbols.ToList(), false).ToArray();
-            symbols = ApplyExtensions(symbols, notes);
+            List<string>? source = TrackSourcePronunciation ? symbols.ToList() : null;
+            symbols = ApplyTrackedReplacements(symbols.ToList(), false, source).ToArray();
+            symbols = ApplyExtensions(symbols, notes, source);
             List<int> vowelIds = ExtractVowels(symbols);
             if (vowelIds.Count == 0) {
                 vowelIds.Add(symbols.Length - 1);
@@ -1188,7 +1225,7 @@ namespace OpenUtau.Plugin.Builtin {
             if (notes.Length < vowelIds.Count) {
                 notes = HandleNotEnoughNotes(notes, vowelIds);
             }
-            return (symbols, vowelIds.ToArray(), notes);
+            return (symbols, vowelIds.ToArray(), notes, source?.ToArray());
         }
 
         /// <summary>
@@ -1754,10 +1791,17 @@ namespace OpenUtau.Plugin.Builtin {
             return true;
         }
 
-        protected virtual List<string> ApplyReplacements(List<string> inputPhonemes, bool isBoundary) {
+        protected virtual List<string> ApplyReplacements(List<string> inputPhonemes, bool isBoundary) =>
+            ReplaceSymbols(inputPhonemes, isBoundary, null);
+
+        private List<string> ApplyTrackedReplacements(List<string> symbols, bool isBoundary, List<string>? source) =>
+            source == null ? ApplyReplacements(symbols, isBoundary) : ReplaceSymbols(symbols, isBoundary, source);
+
+        private List<string> ReplaceSymbols(List<string> inputPhonemes, bool isBoundary, List<string>? source) {
             if (!mergingReplacements.Any() && !splittingReplacements.Any()) return inputPhonemes;
 
             List<string> finalPhonemes = new List<string>();
+            var finalSource = source == null ? null : new List<string>();
             int idx = 0;
             
             // Sort validRules by the length of the matching array descending.
@@ -1774,6 +1818,8 @@ namespace OpenUtau.Plugin.Builtin {
                 .ToList();
 
             while (idx < inputPhonemes.Count) {
+                int inputStart = idx;
+                int outputStart = finalPhonemes.Count;
                 bool replaced = false;
                 
                 foreach (var rule in validRules) {
@@ -1918,6 +1964,22 @@ namespace OpenUtau.Plugin.Builtin {
                     finalPhonemes.Add(inputPhonemes[idx]);
                     idx++;
                 }
+                if (source != null && finalSource != null) {
+                    int consumed = idx - inputStart;
+                    int produced = finalPhonemes.Count - outputStart;
+                    if (consumed == produced) {
+                        finalSource.AddRange(source.GetRange(inputStart, consumed));
+                    } else if (produced > 0) {
+                        // A split or merge can represent the same source group on several aliases.
+                        string label = string.Join(" ", source.Skip(inputStart).Take(consumed)
+                            .Where(symbol => symbol.Length > 0).Distinct());
+                        finalSource.AddRange(Enumerable.Repeat(label, produced));
+                    }
+                }
+            }
+            if (source != null && finalSource != null) {
+                source.Clear();
+                source.AddRange(finalSource);
             }
             return finalPhonemes;
         }
@@ -1935,7 +1997,12 @@ namespace OpenUtau.Plugin.Builtin {
             if (hasV) currentPhonemes.Add(syllable.v);
 
             bool isBoundary = (hasPrevV && syllable.position == 0) || !hasPrevV;
-            List<string> finalPhonemes = ApplyReplacements(currentPhonemes, isBoundary);
+            var source = syllable.sourceCc != null ? new List<string> { syllable.sourcePrevV ?? "" } : null;
+            source?.AddRange(syllable.sourceCc!);
+            if (hasV) {
+                source?.Add(syllable.sourceV ?? "");
+            }
+            List<string> finalPhonemes = ApplyTrackedReplacements(currentPhonemes, isBoundary, source);
 
             string newPrevV = "";
             string newV = "";
@@ -1951,6 +2018,8 @@ namespace OpenUtau.Plugin.Builtin {
                     newPrevV = firstPh;
                     finalPhonemes.RemoveAt(0);
                 }
+                syllable.sourcePrevV = source?[0];
+                source?.RemoveAt(0);
                 if (hasV && finalPhonemes.Count > 0) {
                     var vowelsList = GetVowels();
                     int vIndex = finalPhonemes.Count - 1;
@@ -1962,6 +2031,7 @@ namespace OpenUtau.Plugin.Builtin {
                         }
                     }
                     newV = finalPhonemes[vIndex];
+                    syllable.sourceV = source?[vIndex];
                     for (int i = 0; i < vIndex; i++) {
                         newCc.Add(finalPhonemes[i]);
                     }
@@ -1972,6 +2042,7 @@ namespace OpenUtau.Plugin.Builtin {
             
             syllable.prevV = newPrevV;
             syllable.cc = newCc.ToArray();
+            syllable.sourceCc = source?.Take(newCc.Count).ToArray();
             syllable.v = newV;
             return syllable;
         }
@@ -1989,7 +2060,10 @@ namespace OpenUtau.Plugin.Builtin {
             bool hasTail = ending.HasTail;
             currentPhonemes.Add(hasTail ? ending.tail : "null");
 
-            List<string> finalPhonemes = ApplyReplacements(currentPhonemes, true);
+            var source = ending.sourceCc != null ? new List<string> { ending.sourcePrevV ?? "" } : null;
+            source?.AddRange(ending.sourceCc!);
+            source?.Add("");
+            List<string> finalPhonemes = ApplyTrackedReplacements(currentPhonemes, true, source);
 
             string newPrevV = "";
             string newTail = "";
@@ -2004,6 +2078,8 @@ namespace OpenUtau.Plugin.Builtin {
                     newPrevV = firstPh;
                 }
                 finalPhonemes.RemoveAt(0);
+                ending.sourcePrevV = source?[0];
+                source?.RemoveAt(0);
             }
             
             if (finalPhonemes.Count > 0) {
@@ -2021,6 +2097,7 @@ namespace OpenUtau.Plugin.Builtin {
             
             ending.prevV = newPrevV;
             ending.cc = newCc.ToArray();
+            ending.sourceCc = source?.Take(newCc.Count).ToArray();
             ending.tail = newTail;
             
             return ending;
@@ -2075,27 +2152,33 @@ namespace OpenUtau.Plugin.Builtin {
             }
         }
 
-        private string[] ApplyExtensions(string[] symbols, Note[] notes) {
-            var newSymbols = new List<string>();
+        private string[] ApplyExtensions(string[] symbols, Note[] notes, List<string>? source) {
+            var symbolIndexes = new List<int>();
             var vowelIds = ExtractVowels(symbols);
             if (vowelIds.Count == 0) {
                 // no syllables or all consonants, the last phoneme will be interpreted as vowel
                 vowelIds.Add(symbols.Length - 1);
             }
             var lastVowelI = 0;
-            newSymbols.AddRange(symbols.Take(vowelIds[lastVowelI] + 1));
+            symbolIndexes.AddRange(Enumerable.Range(0, vowelIds[lastVowelI] + 1));
             for (var i = 1; i < notes.Length && lastVowelI + 1 < vowelIds.Count; i++) {
                 if (!IsSyllableVowelExtensionNote(notes[i])) {
                     var prevVowel = vowelIds[lastVowelI];
                     lastVowelI++;
                     var vowel = vowelIds[lastVowelI];
-                    newSymbols.AddRange(symbols.Skip(prevVowel + 1).Take(vowel - prevVowel));
+                    symbolIndexes.AddRange(Enumerable.Range(prevVowel + 1, vowel - prevVowel));
                 } else {
-                    newSymbols.Add(symbols[vowelIds[lastVowelI]]);
+                    symbolIndexes.Add(vowelIds[lastVowelI]);
                 }
             }
-            newSymbols.AddRange(symbols.Skip(vowelIds[lastVowelI] + 1));
-            return newSymbols.ToArray();
+            int afterVowel = vowelIds[lastVowelI] + 1;
+            symbolIndexes.AddRange(Enumerable.Range(afterVowel, symbols.Length - afterVowel));
+            if (source != null) {
+                var extendedSource = symbolIndexes.Select(index => source[index]).ToArray();
+                source.Clear();
+                source.AddRange(extendedSource);
+            }
+            return symbolIndexes.Select(index => symbols[index]).ToArray();
         }
 
         private List<int> ExtractVowels(string[] symbols) {

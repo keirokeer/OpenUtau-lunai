@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reactive;
@@ -40,6 +41,16 @@ namespace OpenUtau.App.Views {
         private readonly KeyModifiers cmdKey =
             OS.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         private readonly MainWindowViewModel viewModel;
+        private IPointer? bpmPointer;
+        private double bpmDragStartX;
+        private double bpmDragStartValue;
+        private double? bpmDragValue;
+        private int bpmDragTick;
+        private TextBox? activeBpmEditor;
+        private UProject? bpmEditedProject;
+        private int bpmEditedTick;
+        private bool addingTempo;
+        private string? bpmInitialText;
 
         private readonly ValueGlide hScroll;
         private readonly ValueGlide vScroll;
@@ -329,28 +340,139 @@ namespace OpenUtau.App.Views {
             args.Pointer.Capture(null);
         }
 
-        void OnEditBpm(object sender, PointerPressedEventArgs args) {
-            var project = DocManager.Inst.Project;
-            var dialog = new TypeInDialog();
-            dialog.Title = "BPM";
-            dialog.SetText(project.tempos[0].bpm.ToString());
-            dialog.TextBox.AddHandler(PointerWheelChangedEvent, (s, e) => {
-                if (double.TryParse(dialog.TextBox.Text, out double bpm)) {
-                    dialog.SetText(HandleBpmScroll(bpm, e).ToString());
-                }
-            });
-            dialog.onFinish = s => {
-                if (double.TryParse(s, out double bpm)) {
-                    viewModel.PlaybackViewModel.SetBpm(bpm);
-                }
-            };
-            dialog.ShowDialog(this);
-            // Workaround for https://github.com/AvaloniaUI/Avalonia/issues/3986
+        void OnBpmPointerPressed(object sender, PointerPressedEventArgs args) {
+            if (activeBpmEditor == BpmEditor || bpmPointer != null ||
+                !args.GetCurrentPoint(BpmCell).Properties.IsLeftButtonPressed) {
+                return;
+            }
+            StartBpmDrag(BpmCell, args, DocManager.Inst.Project.tempos[0]);
+        }
+
+        void StartBpmDrag(Control surface, PointerPressedEventArgs args, UTempo tempo) {
+            if (activeBpmEditor != null) {
+                FinishBpmEdit(commit: true);
+            }
+            bpmPointer = args.Pointer;
+            bpmDragTick = tempo.position;
+            bpmDragStartX = args.GetPosition(surface).X;
+            bpmDragStartValue = tempo.bpm;
+            args.Pointer.Capture(surface);
+            args.Handled = true;
+        }
+
+        void OnBpmPointerMoved(object sender, PointerEventArgs args) {
+            if (bpmPointer != args.Pointer) {
+                return;
+            }
+            const double PixelsPerStep = 8;
+            const double BpmPerStep = 0.5;
+            double steps = Math.Round((args.GetPosition((Control)sender).X - bpmDragStartX) / PixelsPerStep,
+                MidpointRounding.AwayFromZero);
+            if (steps == 0 && !bpmDragValue.HasValue) {
+                return;
+            }
+            bpmDragValue = Math.Clamp(bpmDragStartValue + steps * BpmPerStep,
+                BpmCommand.MinBpm, BpmCommand.MaxBpm);
+            if (sender == TimelineCanvas) {
+                TracksTickBackground.SetTempoPreview(bpmDragTick, bpmDragValue.Value);
+            } else {
+                BpmLabel.SetCurrentValue(TextBlock.TextProperty, bpmDragValue.Value.ToString("0.00"));
+            }
+            args.Handled = true;
+        }
+
+        void OnBpmPointerReleased(object sender, PointerReleasedEventArgs args) {
+            if (bpmPointer != args.Pointer || args.InitialPressMouseButton != MouseButton.Left) {
+                return;
+            }
+            var bpm = bpmDragValue;
+            int tick = bpmDragTick;
+            ResetBpmDrag();
             args.Pointer.Capture(null);
+            if (bpm.HasValue) {
+                viewModel.PlaybackViewModel.SetBpm(bpm.Value, tick);
+            } else if (sender == TimelineCanvas) {
+                ShowTimelineBpmEditor(tick);
+            } else {
+                BeginBpmEdit(BpmEditor, 0, viewModel.PlaybackViewModel.Bpm);
+            }
+            args.Handled = true;
+        }
+
+        void OnBpmPointerCaptureLost(object sender, PointerCaptureLostEventArgs args) {
+            if (bpmPointer == args.Pointer) {
+                ResetBpmDrag();
+            }
+        }
+
+        void ResetBpmDrag() {
+            bpmPointer = null;
+            bpmDragValue = null;
+            TracksTickBackground.SetTempoPreview(-1);
+            BpmLabel.SetCurrentValue(TextBlock.TextProperty, viewModel.PlaybackViewModel.Bpm.ToString("0.00"));
+        }
+
+        void ShowTimelineBpmEditor(int tick, bool addTempo = false) {
+            var tempo = DocManager.Inst.Project.tempos.LastOrDefault(tempo => tempo.position <= tick);
+            double x = Math.Clamp(TracksTickBackground.GetTempoLabelX(tick) - 2, 0,
+                Math.Max(0, TimelineCanvas.Bounds.Width - TimelineBpmEditor.Width));
+            Canvas.SetLeft(TimelineBpmEditor, x);
+            BeginBpmEdit(TimelineBpmEditor, tick, tempo?.bpm ?? viewModel.PlaybackViewModel.Bpm, addTempo);
+            TracksTickBackground.SetTempoPreview(tick, showLabel: false);
+        }
+
+        void BeginBpmEdit(TextBox editor, int tick, double bpm, bool addTempo = false) {
+            if (activeBpmEditor != null) {
+                FinishBpmEdit(commit: true);
+            }
+            activeBpmEditor = editor;
+            bpmEditedProject = DocManager.Inst.Project;
+            bpmEditedTick = tick;
+            addingTempo = addTempo;
+            bpmInitialText = bpm.ToString("0.00", CultureInfo.CurrentCulture);
+            editor.Text = bpmInitialText;
+            BpmLabel.Opacity = editor == BpmEditor ? 0 : 1;
+            editor.IsVisible = true;
+            editor.Focus();
+            editor.SelectAll();
+        }
+
+        void OnBpmKeyDown(object sender, KeyEventArgs args) {
+            if (activeBpmEditor != null && (args.Key == Key.Enter || args.Key == Key.Escape)) {
+                FinishBpmEdit(args.Key == Key.Enter);
+                BpmCell.Focus();
+                args.Handled = true;
+            } else if (BpmCell.IsFocused && args.Key == Key.Enter) {
+                BeginBpmEdit(BpmEditor, 0, viewModel.PlaybackViewModel.Bpm);
+                args.Handled = true;
+            }
+        }
+
+        void OnBpmLostFocus(object sender, RoutedEventArgs args) {
+            if (sender == activeBpmEditor) {
+                FinishBpmEdit(commit: true);
+            }
+        }
+
+        void FinishBpmEdit(bool commit) {
+            if (activeBpmEditor is not TextBox editor) {
+                return;
+            }
+            activeBpmEditor = null;
+            editor.IsVisible = false;
+            BpmLabel.Opacity = 1;
+            TracksTickBackground.SetTempoPreview(-1);
+            if (commit && (addingTempo || editor.Text != bpmInitialText) &&
+                bpmEditedProject == DocManager.Inst.Project &&
+                (double.TryParse(editor.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double bpm)
+                || double.TryParse(editor.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out bpm))) {
+                viewModel.PlaybackViewModel.SetBpm(bpm, bpmEditedTick, addingTempo);
+            }
+            bpmEditedProject = null;
         }
 
         void OnEditBpmScroll(object sender, PointerWheelEventArgs args) {
-            if (!viewModel.PlaybackViewModel.IsPlaying) {
+            if (bpmPointer == null && activeBpmEditor == null && !viewModel.PlaybackViewModel.IsPlaying) {
                 viewModel.PlaybackViewModel.SetBpm(HandleBpmScroll(viewModel.PlaybackViewModel.Bpm, args));
             }
         }
@@ -398,25 +520,7 @@ namespace OpenUtau.App.Views {
         }
 
         private void AddTempoChange(int tick) {
-            var project = DocManager.Inst.Project;
-            var dialog = new TypeInDialog {
-                Title = "BPM"
-            };
-            dialog.SetText(project.tempos[0].bpm.ToString());
-            dialog.TextBox.AddHandler(PointerWheelChangedEvent, (s, e) => {
-                if (double.TryParse(dialog.TextBox.Text, out double bpm)) {
-                    dialog.SetText(HandleBpmScroll(bpm, e).ToString());
-                }
-            });
-            dialog.onFinish = s => {
-                if (double.TryParse(s, out double bpm)) {
-                    DocManager.Inst.StartUndoGroup("command.project.tempo");
-                    DocManager.Inst.ExecuteCmd(new AddTempoChangeCommand(
-                        project, tick, bpm));
-                    DocManager.Inst.EndUndoGroup();
-                }
-            };
-            dialog.ShowDialog(this);
+            Dispatcher.UIThread.Post(() => ShowTimelineBpmEditor(tick, addTempo: true));
         }
 
         private void DelTempoChange(int tick) {
@@ -1168,6 +1272,9 @@ namespace OpenUtau.App.Views {
         }
 
         void OnKeyDown(object sender, KeyEventArgs args) {
+            if (activeBpmEditor?.IsKeyboardFocusWithin == true) {
+                return;
+            }
             if (PianoRollContainer.IsKeyboardFocusWithin) {
                 args.Handled = false;
                 return;
@@ -1445,6 +1552,12 @@ namespace OpenUtau.App.Views {
             var control = (Control)sender;
             var point = args.GetCurrentPoint(control);
             if (point.Properties.IsLeftButtonPressed) {
+                var tempo = DocManager.Inst.Project.tempos.LastOrDefault(tempo =>
+                    TracksTickBackground.HitTempoLabel(tempo, point.Position));
+                if (tempo != null && args.KeyModifiers == KeyModifiers.None) {
+                    StartBpmDrag(control, args, tempo);
+                    return;
+                }
                 args.Pointer.Capture(control);
                 viewModel.TracksViewModel.PointToLineTick(point.Position, out int left, out int right);
                 viewModel.PlaybackViewModel.MovePlayPos(left);
@@ -1457,6 +1570,10 @@ namespace OpenUtau.App.Views {
         }
 
         public void TimelinePointerMoved(object sender, PointerEventArgs args) {
+            if (bpmPointer == args.Pointer) {
+                OnBpmPointerMoved(sender, args);
+                return;
+            }
             var control = (Control)sender;
             var point = args.GetCurrentPoint(control);
             if (point.Properties.IsLeftButtonPressed) {
@@ -1473,6 +1590,10 @@ namespace OpenUtau.App.Views {
         }
 
         public void TimelinePointerReleased(object sender, PointerReleasedEventArgs args) {
+            if (bpmPointer == args.Pointer) {
+                OnBpmPointerReleased(sender, args);
+                return;
+            }
             if (isSelectingRange && args.InitialPressMouseButton == MouseButton.Right) {
                 isSelectingRange = false;
                 var control = (Control)sender;

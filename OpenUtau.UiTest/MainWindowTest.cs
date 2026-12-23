@@ -117,7 +117,59 @@ namespace OpenUtau.UiTest {
                 Assert.All(headers, header => AssertHasSize(header));
                 AssertHasSize(window.FindControl<Control>("partsCanvas"));
                 AssertRendered(window);
+                AssertBpmCanBeTypedAndDragged(window);
             });
+        }
+
+        static void AssertBpmCanBeTypedAndDragged(Window window) {
+            var cell = window.FindControl<Border>("BpmCell");
+            var label = window.FindControl<TextBlock>("BpmLabel");
+            var editor = window.FindControl<TextBox>("BpmEditor");
+            Assert.NotNull(cell);
+            Assert.NotNull(label);
+            Assert.NotNull(editor);
+
+            Click(window, cell);
+            Assert.True(editor.IsFocused);
+            Assert.Equal(label.FontSize, editor.FontSize);
+            Assert.Equal(label.Text, editor.Text);
+            Assert.Equal(editor.Text!.Length, Math.Abs(editor.SelectionEnd - editor.SelectionStart));
+            window.KeyTextInput("137.5");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            HeadlessUi.Flush();
+            var playback = ViewModelOf(window).PlaybackViewModel;
+            Assert.False(editor.IsVisible);
+            Assert.Equal(137.5, playback.Bpm);
+
+            var center = cell.TranslatePoint(
+                new Point(cell.Bounds.Width / 2, cell.Bounds.Height / 2), window);
+            Assert.NotNull(center);
+            var end = center.Value + new Point(16, 0);
+            window.MouseDown(center.Value, MouseButton.Left);
+            window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+            Assert.Equal(137.5, playback.Bpm);
+            window.MouseUp(end, MouseButton.Left);
+            HeadlessUi.Flush();
+            Assert.False(editor.IsVisible);
+            Assert.Equal(138.5, playback.Bpm);
+
+            var ruler = window.FindControl<Canvas>("TimelineCanvas");
+            var timelineEditor = window.FindControl<TextBox>("TimelineBpmEditor");
+            Assert.NotNull(ruler);
+            Assert.NotNull(timelineEditor);
+            var marker = ruler.TranslatePoint(new Point(14, 5), window);
+            Assert.NotNull(marker);
+            window.MouseDown(marker.Value, MouseButton.Left);
+            window.MouseUp(marker.Value, MouseButton.Left);
+            HeadlessUi.Flush();
+            Assert.True(timelineEditor.IsFocused);
+            window.KeyTextInput("142.5");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            HeadlessUi.Flush();
+            Assert.False(timelineEditor.IsVisible);
+            Assert.Equal(142.5, playback.Bpm);
         }
     }
 }
